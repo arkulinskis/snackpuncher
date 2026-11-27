@@ -182,6 +182,63 @@ db_schema:
     indexes: []
     server: full
     title: Feedback
+  lifetime_purchases:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 200
+      name: user
+      target: users
+      type: link_single
+    - admin_ui:
+        order: 1
+        width: 220
+      name: email
+      type: string
+    - admin_ui:
+        order: 2
+        width: 110
+      name: status
+      type: string
+    - admin_ui:
+        order: 3
+        width: 90
+      name: amount
+      type: number
+    - admin_ui:
+        order: 4
+        width: 70
+      name: currency
+      type: string
+    - admin_ui:
+        order: 5
+        width: 200
+      name: session
+      type: string
+    - admin_ui:
+        order: 6
+        width: 200
+      name: payment_intent
+      type: string
+    - admin_ui:
+        order: 7
+        width: 180
+      name: created
+      type: datetime
+    - admin_ui:
+        order: 8
+        width: 180
+      name: updated
+      type: datetime
+    - admin_ui:
+        order: 9
+        width: 220
+      name: note
+      type: string
+    indexes: []
+    server: full
+    title: Lifetime purchases
   saves:
     client: none
     columns:
@@ -369,7 +426,7 @@ native_deps:
     <script src="_/theme/sp-kit.js?v=8596a3f96d"></script>
     <script src="_/theme/sp.js?v=6b3560d3ac"></script>
     <script src="_/theme/ark-music.js?v=cf4e0878da"></script>
-    <script src="_/theme/sp-play.js?v=07e4d30681"></script>
+    <script src="_/theme/sp-play.js?v=3a62cebfa2"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'

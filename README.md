@@ -62,6 +62,20 @@ Deep-Fried King (the Drive-Thru Citadel).
 - **Feedback inbox**, **Users** (make admin, disable), **Demo data** (five demo heroes at different stages, which feed
   the realm counters; remove or reload).
 
+## Lifetime access ($34)
+
+One payment unlocks the paid features for good. **Off until the App Secret `stripe_secret_key` is set**: until then
+everything is free and no prices show. Setup: `APP_MAKER/money/lifetime/STRIPE_SETUP.md`.
+
+- **Free:** the Training Yard and the first land (Meadowmere: its story scenes, villagers and treasures), follow-along,
+  workout runs (planned from free territories only), the workout log.
+- **Paid:** lands 2 to 10 (with their story, villagers and treasures) and upgrades. Server: `Game.finish_battle`
+  (`paid_tid`), `Game.buy_upgrade`, `Game.plan_run` (free_only). Client: `router.show` (#play/<land 2+> opens the offer,
+  `window.SP_LOCKED` for the in-battle Next in sp-play.js `goTerritory`), Village `_buy`.
+- Buy: Profile -> Lifetime access (shown once the key is set). Admin -> Overview -> Lifetime sales ($34).
+  Code: `server_code/Lifetime.py`, `server_code/lifetime_config.py`, `client_code/lifetime.py`,
+  `client_code/Dialogs/LifetimeOffer`, `client_code/Dialogs/LifetimeSales` (shared copies from template-forms).
+
 ## Setting it up in Anvil (once)
 
 1. In the Anvil editor: **Create app → Clone from GitHub**, and paste `https://github.com/arkulinskis/snackpuncher`.

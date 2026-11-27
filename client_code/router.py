@@ -26,6 +26,7 @@ PAGES = {
 NAV = [("journey", "Journey", "map"), ("village", "Village", "home"), ("satchel", "Satchel", "star"),
        ("workout", "Workout", "heart")]
 HOME = "journey"  # the first page after signing in
+FIRST_LAND = "meadow"  # content.LANDS[0]: free without $34 lifetime access (server: Game.paid_tid)
 APP_NAME = "Snackpuncher"
 _r: dict = {"after": "", "listening": False, "page": None}
 
@@ -91,6 +92,14 @@ def show():
     elif who == "admin" and not state.is_admin():
         state.toast("That page is for admins only.", "error")
         name, args = HOME, []
+    if name == "play" and args and args[0] != "training" and state.me():
+        from . import lifetime   # $34 lifetime access: lands 2 to 10 (no change while the gate is off)
+        locked = not lifetime.unlocked()
+        window.SP_LOCKED = locked   # sp-play.js: the in-battle Next button checks it too
+        if locked and not args[0].startswith(FIRST_LAND + "-"):
+            lifetime.offer("Lands 2 to 10")
+            name, args = HOME, []
+            replace(HOME)
     title = PAGES[name][1]
     if name == "play":
         title = "Training Yard" if not args or args[0] == "training" else "Battle"

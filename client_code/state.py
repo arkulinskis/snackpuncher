@@ -26,6 +26,8 @@ def me():
 
 def set_me(value):
     _state["me"] = value or None
+    from . import lifetime
+    lifetime.reset()   # signed in or out: ask the server again whether lifetime access is on
 
 
 def is_admin():
@@ -46,6 +48,10 @@ def call(fn, *args):
     """Server call for the normal "do something" flows. {"ok": False, "error"} replies are expected problems
     (a missing name, something private): show them and return None."""
     r = anvil.server.call(fn, *args)
+    if isinstance(r, dict) and r.get("ok") is False and r.get("lifetime"):   # a paid feature: show the $34 offer
+        from . import lifetime
+        lifetime.offer(r["lifetime"])
+        return None
     if isinstance(r, dict) and r.get("ok") is False:
         toast(r.get("error") or "That didn't work.", "error")
         return None

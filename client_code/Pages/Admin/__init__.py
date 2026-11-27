@@ -47,6 +47,11 @@ class Admin(AdminTemplate):
         self.no_players.visible = not rows
         self.players_count.text = state.plural(d["total"], "player")
 
+    @handle("lifetime_button", "click")
+    def lifetime_button_click(self, **event_args):
+        from ...Dialogs.LifetimeSales import LifetimeSales
+        alert(LifetimeSales(), buttons=[], role="app-dialog", large=True)
+
     @handle("p_search_box", "pressed_enter")
     def p_search_box_pressed_enter(self, **event_args):
         self._players(self.p_search_box.text)

@@ -13,6 +13,7 @@ from anvil.tables import app_tables
 from . import common as C
 from . import content as W
 from . import DemoData
+from . import Lifetime
 
 DEFAULT_SETTINGS = {"intensity": "steady", "seated": False, "nofail": False, "weight": None, "music": 0.7, "sfx": 0.9,
                     "skin": "classic", "passthrough": False}
@@ -61,6 +62,12 @@ def is_unlocked(save, tid):
     if n > 1 and stars_of(save, "%s-%d" % (W.LAND_KEYS[li], n - 1)) < 1:
         return False
     return True
+
+
+def paid_tid(tid):
+    """$34 lifetime access: the Training Yard and the first land are free, lands 2 to 10 need it (while the gate is on)."""
+    sp = W.split_tid(tid)
+    return sp is not None and sp[0] > 0
 
 
 def current_tid(save):
@@ -248,6 +255,8 @@ def finish_battle(tid, stats):
     save = _load(user)
     if not is_unlocked(save, tid):
         return C.fail("That territory is still held by the Horde. Clear the one before it first.")
+    if paid_tid(tid) and not Lifetime.unlocked(user):
+        return dict(C.fail(Lifetime.LOCKED_MESSAGE), lifetime="Lands 2 to 10")
     if st["follow"]:
         return _finish_follow(user, save, tid, st)
     rewards, g = apply_result(save, tid, st, user.get_id())
@@ -276,6 +285,8 @@ def buy_upgrade(key):
     up = next((u for u in W.UPGRADES if u["key"] == key), None)
     if up is None:
         return C.fail("There's no such upgrade.")
+    if not Lifetime.unlocked(user):
+        return dict(C.fail(Lifetime.LOCKED_MESSAGE), lifetime="Upgrades")
     save = _load(user)
     if up["shop"] == "forge" and not forge_open(save):
         return C.fail("The forge is cold. Free Granny Marrow in Frostfjord first.")
@@ -428,9 +439,10 @@ def battle_seconds(tid):
     return secs + (8 if tid in W.VILLAGERS else 2)
 
 
-def _run_pool(save, user_id, rows, day):
+def _run_pool(save, user_id, rows, day, free_only=False):
     """Territories for a run, best first, as (tid, why): what you need next, today's bounty, then cleared
-    territories of the land that works your least-used muscle, then the rest of what you've cleared."""
+    territories of the land that works your least-used muscle, then the rest of what you've cleared.
+    free_only: no lands 2 to 10 (no $34 lifetime access while the gate is on)."""
     pool = []
     if not save.get("training"):
         pool.append((W.TRAINING, "Learn every move"))
@@ -455,15 +467,15 @@ def _run_pool(save, user_id, rows, day):
     pool.append((W.TRAINING, "Training lap"))
     seen, out = set(), []
     for tid, why in pool:
-        if tid not in seen and is_unlocked(save, tid):
+        if tid not in seen and is_unlocked(save, tid) and not (free_only and paid_tid(tid)):
             seen.add(tid)
             out.append((tid, why))
     return out
 
 
-def plan_steps(save, user_id, rows, minutes, day):
+def plan_steps(save, user_id, rows, minutes, day, free_only=False):
     """The run: battles chained with breathers until about `minutes` (pure, no table access)."""
-    pool = _run_pool(save, user_id, rows, day)
+    pool = _run_pool(save, user_id, rows, day, free_only)
     target = minutes * 60
     steps: list = []
     total, last_break, i = 0, 0, 0
@@ -505,7 +517,7 @@ def plan_run(minutes):
     save = _load(user)
     cutoff = C.now() - dt.timedelta(days=30)
     rows = [r for r in app_tables.battles.search(user=user) if r["created"] and r["created"] >= cutoff]
-    plan = plan_steps(save, user.get_id(), rows, minutes, C.now().date().isoformat())
+    plan = plan_steps(save, user.get_id(), rows, minutes, C.now().date().isoformat(), not Lifetime.unlocked(user))
     return C.ok(minutes=minutes, started=C.iso(C.now()), **plan)
 
 

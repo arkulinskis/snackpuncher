@@ -1,7 +1,7 @@
 from anvil import *
 
 from ._anvil_designer import VillageTemplate
-from ... import sp, state
+from ... import lifetime, sp, state
 
 
 def _level(levels, n):
@@ -83,6 +83,8 @@ class Village(VillageTemplate):
         self.people_list.items = people
 
     def _buy(self, key, button, **event_args):
+        if not lifetime.gate("Upgrades"):
+            return
         r = state.call("buy_upgrade", key)
         if r:
             sp.set_progress(r["progress"])

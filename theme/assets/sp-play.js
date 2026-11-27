@@ -713,7 +713,7 @@
       var next = SP.next(tid);
       if (!next || !alive) return;
       var how = playMode;
-      goTerritory(next);
+      if (goTerritory(next) === false) return;
       if (how === 'follow') startFollow(); else startFlat();
     }
     function showResults(r, st) {
@@ -820,6 +820,14 @@
       vrOrb('EXIT VR', cal.x + 0.55, cal.h - 0.5, cal.z - 0.6, function () { if (session) session.end(); }, '#c9b8a0');
     }
     function goTerritory(next) {
+      // $34 lifetime access: router.py sets SP_LOCKED (only true while the gate is on and not bought); lands 2 to 10
+      // then go through the router, which shows the offer instead of the battle
+      var first = SP.terr(SP.order()[0]), to = SP.terr(next);
+      if (window.SP_LOCKED && first && to && !to.training && to.land.key !== first.land.key) {
+        try { if (session) session.end(); } catch (e) {}
+        UI.go('play', next);
+        return false;
+      }
       tid = next;
       info = SP.terr(tid);
       try { history.replaceState(null, '', '#play/' + tid); } catch (e) {}
