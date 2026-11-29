@@ -48,14 +48,15 @@
     function settings() { return SP.settings(); }
     /* Menu + results music: a real track per land (ArkMusic, web/pages/_arkmusic.html). Battles keep the
        procedural music from SP.Audio, because it is generated on the beat of the punch chart. */
-    var LAND_TRACKS = { meadow: 'midwest-western', ember: 'spellbound', frost: 'divine-light', salt: 'waves', storm: 'high-notes',
-      cheddar: 'spiralis', sugar: 'small-and-grand-wonder', bog: 'cosmic', gloom: 'dark-terrain', citadel: 'as-we-ascended' };
+    var LAND_TRACKS = { meadow: ['midwest-western', 'a-boy-and-his-friends'], ember: ['spellbound', 'dueling-violins'], frost: ['divine-light', 'a-moment'], salt: 'waves',
+      storm: ['high-notes', 'vortex'], cheddar: ['spiralis', 'the-labyrinth'], sugar: ['small-and-grand-wonder', 'coming-home'], bog: ['cosmic', 'gaming-of-the-shrew'],
+      gloom: ['dark-terrain', 'insurgence'], citadel: ['as-we-ascended', 'song-of-the-phoenix', 'waging-war'] };
     function menuMusic() {
       if (!window.ArkMusic || !alive || !land) return;
       var v = settings().music;
       if (v == null) v = 0.7;
       if (!(v > 0)) { ArkMusic.stop(); return; }
-      ArkMusic.play(info && info.training ? 'detroit' : (LAND_TRACKS[land.key] || 'as-we-ascended'), { volume: v * 0.6 });
+      ArkMusic.play(info && info.training ? ['detroit', 'on-top-of-the-game'] : (LAND_TRACKS[land.key] || 'as-we-ascended'), { volume: v * 0.6 });
     }
     function stopMenuMusic(fade) { if (window.ArkMusic) ArkMusic.stop(fade == null ? 0.6 : fade); }
     function upLevel(k) { var p = SP.prog(); return p ? (p.upgrades[k] || 0) : 0; }
