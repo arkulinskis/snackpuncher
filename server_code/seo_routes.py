@@ -57,7 +57,7 @@ SEO = {
    "Every battle is made of punches and moves that rotate between muscle groups, and a workout ledger counts what you did."
   ]
  ],
- "site": "https://snackpuncher.anvil.app",
+ "site": "https://snackpuncher.arvifun.com",
  "updated": "2026-11-16",
  "icon": "icon-512.png",
  "colors": {

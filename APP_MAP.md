@@ -6,7 +6,7 @@
 around them with an offset instead of whole files.
 
 **What it is:** A VR punching quest for Meta Quest and WebXR headsets: fight a horde of cartoon fast food across ten lands. Every battle is a workout. Also plays on screens.
-**Live:** https://snackpuncher.anvil.app · **Repo:** github.com/arkulinskis/snackpuncher · **Layout:** native Anvil Forms · **Deploy:** master
+**Live:** https://snackpuncher.arvifun.com · **Repo:** github.com/arkulinskis/snackpuncher · **Layout:** native Anvil Forms · **Deploy:** master
 **Guide** (workflow, design rules, product knowledge): `snackpuncher/.claude/skills/snackpuncher/SKILL.md`
 
 ## How to change it
