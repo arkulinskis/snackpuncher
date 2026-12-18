@@ -17,7 +17,7 @@ SEO = {
  "name": "Snackpuncher",
  "title": "Snackpuncher: a VR punching workout quest for Meta Quest",
  "tagline": "Punch the Greasy Horde across ten lands. Every battle is a workout.",
- "description": "A VR punching quest for Meta Quest and WebXR headsets: fight a horde of cartoon fast food across ten lands. Every battle is a workout. Also plays on screens.",
+ "description": "A VR punching quest for Meta Quest and WebXR headsets: fight a horde of cartoon fast food across ten lands. Every battle is a workout. No headset? Use your webcam.",
  "keywords": [
   "VR workout game",
   "Meta Quest fitness game",
@@ -34,12 +34,12 @@ SEO = {
  "audience": "Meta Quest and WebXR players who want a workout that feels like a quest",
  "about": [
   "Snackpuncher is a single-player VR punching quest. The Greasy Horde, cartoon fast food with googly eyes, has overrun the realm of Nourra, and you punch your way across ten lands, free 41 villagers, collect 100 treasures and restore the Everpot.",
-  "It plays in a VR headset through WebXR (Meta Quest Browser and other WebXR browsers), with an optional passthrough mode, and also on an ordinary screen with mouse, touch or keyboard. The moves rotate between muscle groups and a workout ledger keeps score."
+  "It plays in a VR headset through WebXR (Meta Quest Browser and other WebXR browsers), with an optional passthrough mode, in front of a webcam that tracks your real punches, ducks and leans (camera mode, processed on your device), and on an ordinary screen with mouse, touch or keyboard. The moves rotate between muscle groups and a workout ledger keeps score."
  ],
  "features": [
   "Ten lands, 41 villagers to free and 100 treasures",
   "Plays in the Meta Quest Browser with no install, plus a passthrough mode",
-  "Also playable on a normal screen with mouse, touch or keyboard",
+  "No headset? Camera mode: your webcam tracks your real punches, ducks, leans and blocks; also playable with mouse, touch or keyboard",
   "Moves that rotate between muscle groups, with a workout ledger",
   "A Training Yard that teaches every move, playable as a guest"
  ],
@@ -50,7 +50,7 @@ SEO = {
   ],
   [
    "Can I play without a headset?",
-   "Yes. It also plays on an ordinary screen with mouse, touch or keyboard."
+   "Yes. In camera mode your webcam tracks your punches, ducks, leans and blocks (the picture never leaves your device), and it also plays with mouse, touch or keyboard."
   ],
   [
    "Is it a real workout?",
@@ -58,7 +58,7 @@ SEO = {
   ]
  ],
  "site": "https://snackpuncher.arvifun.com",
- "updated": "2026-12-09",
+ "updated": "2026-12-18",
  "icon": "icon-512.png",
  "colors": {
   "bg": "#2f6d3a",
