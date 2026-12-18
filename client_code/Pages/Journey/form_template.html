@@ -54,6 +54,21 @@
         </div>
       </section>
 
+      <section class="ui-card jr-daily" anvil:name="daily_card">
+        <div class="jr-daily-main">
+          <h3>⚡ Daily Gauntlet</h3>
+          <anvil-component type="Label" name="daily_text" prop:role='["jr-blurb"]'></anvil-component>
+          <a class="ui-btn gold" anvil:name="daily_go" href="#play/daily"><anvil-component type="Label" name="daily_go_text"></anvil-component></a>
+        </div>
+        <div class="jr-daily-cal">
+          <anvil-component type="Label" name="daily_streak" prop:role='["jr-streak"]'></anvil-component>
+          <div class="jr-days" aria-hidden="true">
+            <anvil-component type="RepeatingPanel" name="days_panel" prop:item_template="Snackpuncher.Items.DayDot" prop:role='["contents"]'></anvil-component>
+          </div>
+          <anvil-component type="Label" name="daily_cal_note" prop:role='["fine-print"]'></anvil-component>
+        </div>
+      </section>
+
       <div class="jr-side">
         <div class="ui-card jr-run">
           <h3>🏃 Workout run</h3>

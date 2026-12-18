@@ -29,6 +29,11 @@
   SP.land = function (key) { return LANDS[key]; };
   SP.terr = function (tid) {
     if (tid === 'training') return { t: { id: 'training', n: 0, name: 'The Training Yard', boss: false, villager: null, items: [] }, land: LANDS.meadow, training: true };
+    if (tid === 'daily') {   // the Daily Gauntlet (Game.daily_info): today's land + territory, the same for everyone
+      var d = cache && cache.progress && cache.progress.daily, DL = d && LANDS[d.land];
+      if (!DL) return null;
+      return { t: { id: 'daily', n: d.n, name: 'Daily Gauntlet: ' + d.name, boss: false, villager: null, items: [] }, land: DL, daily: true, day: d.day };
+    }
     return TERR[tid] || null;
   };
   SP.order = function () { return cache ? [].concat.apply([], cache.content.lands.map(function (L) { return L.territories.map(function (t) { return t.id; }); })) : []; };
@@ -110,7 +115,7 @@
     return { url: url, send: 'https://www.oculus.com/open_url/?url=' + encodeURIComponent(url), host: location.host };
   };
   SP.starsOf = function (tid) { var p = SP.prog(); return p && p.terr[tid] ? (p.terr[tid].stars || 0) : 0; };
-  SP.unlocked = function (tid) { var p = SP.prog(); return tid === 'training' || !!(p && p.unlocked.indexOf(tid) >= 0); };
+  SP.unlocked = function (tid) { var p = SP.prog(); return tid === 'training' || (tid === 'daily' && !!(p && p.daily)) || !!(p && p.unlocked.indexOf(tid) >= 0); };
   SP.GUEST_SETTINGS = { intensity: 'steady', seated: false, nofail: false, weight: null, music: 0.7, sfx: 0.9, skin: 'classic', passthrough: false };
   SP.settings = function () {
     var p = SP.prog();
@@ -165,7 +170,7 @@
   SP.chart = function (tid, settings) {
     var c = cache.content, info = SP.terr(tid), land = info.land, isTraining = !!info.training;
     var inten = c.intensity[settings.intensity] || c.intensity.steady;
-    var rnd = SP.rng(SP.hash(tid + '|' + settings.intensity + '|' + (settings.seated ? 's' : 'u')));
+    var rnd = SP.rng(SP.hash(tid + (info.day ? '@' + info.day : '') + '|' + settings.intensity + '|' + (settings.seated ? 's' : 'u')));
     var n = info.t.n || 1, li = land.index, boss = !!info.t.boss;
     var bpm = isTraining ? 92 : land.bpm + (n - 1) * 2;
     var secs = isTraining ? 84 : 72 + li * 7 + (n - 1) * 4 + (boss ? 40 : 0);
@@ -844,6 +849,40 @@
     cheddar: ['dorian', 50], sugar: ['lydian', 60], bog: ['minor', 51], gloom: ['phryg', 49], citadel: ['minor', 55]
   };
   function hz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+  /* ------------------------------------------------------------------ the coach voice
+     Short spoken callouts ("Left jab!", "Duck!", "25 combo!") with the browser's own speech (speechSynthesis), for
+     follow-along and camera mode, where your eyes are busy. On by default; the battle menu's checkbox turns it off
+     (UI.store 'sp_coach'). Each new cue cuts off the one before, so the voice never falls behind the music. */
+  SP.Coach = function () {
+    var syn = window.speechSynthesis, voice = null;
+    function pick() {
+      if (!syn || voice) return;
+      var vs = syn.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
+      voice = vs.filter(function (v) { return v.localService; })[0] || vs[0] || null;
+    }
+    if (syn && syn.addEventListener) syn.addEventListener('voiceschanged', pick);
+    var c = {
+      supported: !!(syn && window.SpeechSynthesisUtterance),
+      on: function () { return c.supported && UI.store.get('sp_coach', true) !== false; },
+      set: function (on) { UI.store.set('sp_coach', !!on); if (!on) c.stop(); },
+      say: function (text, loud) {
+        if (!c.on() || !text) return;
+        pick();
+        try {
+          syn.cancel();
+          var u = new SpeechSynthesisUtterance(text);
+          if (voice) u.voice = voice;
+          u.rate = loud ? 1.15 : 1.35; u.pitch = loud ? 1.15 : 1; u.volume = 1;
+          syn.speak(u);
+          c.last = text;
+        } catch (e) { c.supported = false; }   // a browser without working speech: carry on silently, the text cues remain
+      },
+      stop: function () { try { if (syn) syn.cancel(); } catch (e) {} },
+      last: ''
+    };
+    return c;
+  };
+
   SP.Audio = function () {
     var A = this, ctx = null, master = null, musicBus = null, sfxBus = null, timer = null, noiseBuf = null;
     A.ok = false;

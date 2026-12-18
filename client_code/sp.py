@@ -87,7 +87,7 @@ def end_run():
 def battle_row(g, r):
     """A logged battle (workout_stats "recent", run_summary "list") -> an Items/BattleRow item."""
     tt, _ = terr(g, r["territory"])
-    name = tt["name"] if tt else ("The Training Yard" if r["territory"] == "training" else r["territory"])
+    name = tt["name"] if tt else ({"training": "The Training Yard", "daily": "⚡ Daily Gauntlet"}.get(r["territory"]) or r["territory"])
     mins = round((r["seconds"] or 0) / 6) / 10
     if r.get("intensity") == "follow":
         meta = "%s · %s min · %d kcal · 🧍 Follow-along" % (state.ago(r["when"]), mins, round(r["kcal"] or 0))

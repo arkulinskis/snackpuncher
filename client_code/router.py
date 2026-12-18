@@ -20,6 +20,7 @@ PAGES = {
     "satchel": ("user", "Satchel"),
     "workout": ("user", "Workout"),
     "play": (None, "Battle"),  # the Training Yard is open to everyone; a territory needs an account (show())
+    "remote": (None, "Phone sensor"),  # the phone as a punch sensor: open to anyone with the TV's pairing code
     "profile": ("user", "Your profile"),
     "admin": ("admin", "Admin"),
 }
@@ -53,6 +54,9 @@ def _form(name):
     if name == "play":
         from .Pages.Play import Play
         return Play
+    if name == "remote":
+        from .Pages.Remote import Remote
+        return Remote
     if name == "profile":
         from .Pages.Profile import Profile
         return Profile
@@ -93,7 +97,7 @@ def show():
         name, args = HOME, []
     title = PAGES[name][1]
     if name == "play":
-        title = "Training Yard" if not args or args[0] == "training" else "Battle"
+        title = "Training Yard" if not args or args[0] == "training" else "Daily Gauntlet" if args[0] == "daily" else "Battle"
     window.document.title = title + " · " + APP_NAME
     window.UI_READY = False
     sp.sync_me()  # the JavaScript engines read UI.me

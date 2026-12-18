@@ -256,6 +256,62 @@ p = ok(call("reset_progress", "NEW JOURNEY"))["progress"]
 assert p["story"] == 0 and p["unlocked"] == ["meadow-1"] and p["settings"]["intensity"] == "beast" and p["settings"]["skin"] == "classic"
 assert call("workout_stats")["totals"]["battles"] == 10, "the workout log survives a new journey"
 
+# the Daily Gauntlet: open to everyone signed in, first clear of the day pays and builds a streak
+G = M["Game"]
+as_user(None)
+assert denied("finish_battle", "daily", {})
+as_user(ana)
+d = call("get_game")["progress"]["daily"]
+assert d["land"] in W.LAND_KEYS and 1 <= d["n"] <= 4 and not d["done"] and d["streak"] == 0 and len(d["cal"]) == 14
+assert G.daily_info(d["day"]) == G.daily_info(d["day"]), "the same battle for everyone today"
+r = ok(battle("daily", hits=40))
+assert not r["cleared"] and not r["progress"]["daily"]["done"], "a lost gauntlet doesn't count"
+r = ok(battle("daily", hits=92))
+assert r["cleared"] and r["first"] and {"kind": "daily", "streak": 1} in r["rewards"] and r["progress"]["daily"]["done"]
+assert r["progress"]["daily"]["streak"] == 1 and r["progress"]["daily"]["cal"][-1]["done"]
+paid = r["rewards"][0]["n"]
+r = ok(battle("daily", hits=99, score=99999))
+assert r["rewards"] == [{"kind": "sprouts", "n": 5}] and r["progress"]["daily"]["best"] == 99999, "replays: small pay, best score"
+assert paid >= 40
+assert T.battles.search(user=ana, territory="daily"), "the gauntlet is in the workout log"
+save = {"daily": {"days": ["2026-01-01", "2026-01-02"], "best": {}}, "settings": {"weight": None}, "upgrades": {}, "sprouts": 0,
+        "totals": {"battles": 0, "punches": 0, "kcal": 0.0, "seconds": 0}}
+st = G.clean_stats({"total": 10, "hits": 10, "seconds": 60, "moves": {"jab": 10}})
+rw, g2 = G.apply_daily(save, st, "2026-01-03")
+assert {"kind": "daily", "streak": 3} in rw and rw[0]["n"] == 60, "the streak raises the pay"
+assert G.daily_streak(["2026-01-01", "2026-01-02"], "2026-01-03") == 2, "yesterday's streak is still alive today"
+assert G.daily_streak(["2026-01-01"], "2026-01-03") == 0, "a missed day ends it"
+
+
+# ---------------------------------------------------------------------------------- phone as a punch sensor (pairing)
+as_user(None)
+assert denied("phone_link_open", "v=0 offer")
+as_user(ana)
+bad(call("phone_link_open", ""))
+r = ok(call("phone_link_open", "v=0 offer-1"))
+code = r["code"]
+assert len(code) == 6 and r["seconds"] == 600
+code2 = ok(call("phone_link_open", "v=0 offer-2"))["code"]
+assert T.phone_links.get(code=code) is None and len(T.phone_links.search(user=ana)) == 1, "one pairing at a time"
+code = code2
+assert ok(call("phone_link_poll", code))["answer"] is None, "no answer yet"
+as_user(None)   # the phone needn't sign in: the code is the key
+bad(call("phone_link_offer", "ZZZZZZ"))
+assert ok(call("phone_link_offer", code.lower()))["offer"] == "v=0 offer-2", "codes aren't case-sensitive"
+ok(call("phone_link_answer", code, "v=0 answer"))
+bad(call("phone_link_answer", code, "v=0 again"), "a code answers once")
+bad(call("phone_link_offer", code), "an answered code is used up")
+as_user(bob)
+bad(call("phone_link_poll", code), "someone else's pairing")
+as_user(ana)
+assert ok(call("phone_link_poll", code))["answer"] == "v=0 answer"
+bad(call("phone_link_poll", code), "the pairing is forgotten once picked up")
+code3 = ok(call("phone_link_open", "v=0 offer-3"))["code"]
+row = T.phone_links.get(code=code3)
+row["created"] = row["created"] - __import__("datetime").timedelta(minutes=11)
+as_user(None)
+bad(call("phone_link_offer", code3), "codes run out after 10 minutes")
+
 # ---------------------------------------------------------------------------------- admin: players
 as_user(bob)
 assert denied("admin_players")
@@ -276,7 +332,7 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
-PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "get_game", "finish_battle", "realm_stats", "legal_state", "legal_accept"}
+PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "get_game", "finish_battle", "realm_stats", "legal_state", "legal_accept", "phone_link_offer", "phone_link_answer"}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

@@ -169,3 +169,101 @@
     };
   };
 })();
+
+/* SP.Highlight(src, pip): the highlight replay of a camera battle. Mixes the game canvas with the camera picture in a
+   corner on a small 2D canvas (about 30 fps) and records it in overlapping 12-second pieces (a new one every 6 s, so
+   at most two run at once). Each piece remembers the biggest combo reached while it was running; the best one is kept,
+   the rest are thrown away at once. Nothing is uploaded or saved: the clip lives in this page's memory until the
+   player saves it themselves (the results' "Save video" link) or leaves.
+   API: start(), tick(nowMs) after each render, combo(n) on every hit, finish() -> Promise<{url, type, combo, seconds}|null>,
+   dispose(). Not supported (no MediaRecorder / captureStream): SP.Highlight.supported() is false. */
+(function () {
+  'use strict';
+  var SP = window.SP;
+  var SEG_MS = 12000, EVERY_MS = 6000;
+  function pickType() {
+    var MR = window.MediaRecorder;
+    if (!MR || !MR.isTypeSupported) return '';
+    var t = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    for (var i = 0; i < t.length; i++) if (MR.isTypeSupported(t[i])) return t[i];
+    return '';
+  }
+  SP.Highlight = function (src, pip) {
+    var small = (window.innerWidth || 800) < 700;
+    var W = small ? 480 : 640, H = Math.round(W * 9 / 16);
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var x = cv.getContext('2d'), stream = null, type = pickType();
+    var segs = [], best = null, lastDraw = 0, lastStart = -1e9, t0 = 0, live = false, combo = 0;
+    function newSeg(now) {
+      var rec;
+      try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: small ? 1200000 : 2000000 }); }
+      catch (e) { live = false; return; }   // the browser refused to record: no highlight this time, the battle goes on
+      var seg = { rec: rec, chunks: [], at: now, peak: combo, done: null };
+      seg.done = new Promise(function (res) { rec.onstop = function () { res(seg); }; });
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) seg.chunks.push(e.data); };
+      rec.start(1000);
+      segs.push(seg);
+    }
+    function keep(seg) {   // a piece has finished: keep it if it beats the best so far
+      seg.seconds = Math.min(SEG_MS, (seg.stopAt || performance.now()) - seg.at) / 1000;
+      if (seg.chunks.length && (!best || seg.peak > best.peak || (seg.peak === best.peak && seg.seconds > best.seconds + 3))) best = seg;
+      else seg.chunks = [];
+    }
+    function stopSeg(seg, now) {
+      if (seg.rec.state !== 'inactive') { seg.stopAt = now; try { seg.rec.stop(); } catch (e) {} }
+      segs.splice(segs.indexOf(seg), 1);
+      seg.done.then(keep);
+    }
+    var hl = {
+      start: function () {
+        if (!type || !cv.captureStream) return false;
+        stream = cv.captureStream(30);
+        live = true; t0 = performance.now(); lastStart = -1e9;
+        return true;
+      },
+      tick: function (now) {
+        if (!live || now - lastDraw < 30) return;
+        lastDraw = now;
+        try {
+          var sw = src.width, sh = src.height, s = Math.max(W / sw, H / sh);
+          x.drawImage(src, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
+          if (pip && !pip.hidden && pip.width) {
+            var pw = Math.round(W * 0.26), ph = Math.round(pw * pip.height / pip.width);
+            x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(W - pw - 12, H - ph - 12, pw + 4, ph + 4);
+            x.drawImage(pip, W - pw - 10, H - ph - 10, pw, ph);
+          }
+          x.font = '800 ' + Math.round(H * 0.05) + 'px sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)';
+          x.fillText('SNACKPUNCHER' + (combo > 2 ? '   ' + combo + ' combo' : ''), 14, H * 0.08);
+        } catch (e) { live = false; return; }   // a canvas we may not read: stop recording quietly, the battle goes on
+        if (now - lastStart >= EVERY_MS) { lastStart = now; newSeg(now); }
+        for (var i = segs.length - 1; i >= 0; i--) if (now - segs[i].at >= SEG_MS) stopSeg(segs[i], now);
+      },
+      combo: function (n) {
+        combo = n;
+        segs.forEach(function (s) { if (n > s.peak) s.peak = n; });
+      },
+      finish: function () {
+        live = false;
+        var now = performance.now(), waits = segs.slice().map(function (s) { var d = s.done; stopSeg(s, now); return d; });
+        return Promise.all(waits).then(function () {
+          return new Promise(function (r) { setTimeout(r, 0); });   // let keep() run on the last pieces
+        }).then(function () {
+          if (!best || !best.chunks.length) return null;
+          var blob = new Blob(best.chunks, { type: best.rec.mimeType || type });
+          hl.url = URL.createObjectURL(blob);
+          return { url: hl.url, type: blob.type, combo: best.peak, seconds: Math.round(best.seconds), size: blob.size };
+        });
+      },
+      dispose: function () {
+        live = false;
+        segs.slice().forEach(function (s) { stopSeg(s, performance.now()); });
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+        if (hl.url) URL.revokeObjectURL(hl.url);
+        hl.url = null; best = null;
+      },
+      url: null
+    };
+    return hl;
+  };
+  SP.Highlight.supported = function () { return !!(pickType() && document.createElement('canvas').captureStream); };
+})();

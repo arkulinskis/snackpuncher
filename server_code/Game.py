@@ -18,6 +18,8 @@ DEFAULT_SETTINGS = {"intensity": "steady", "seated": False, "nofail": False, "we
                     "skin": "classic", "passthrough": False}
 MAX_SPROUTS = 10 ** 7
 MIN_ACCURACY = 0.5   # below this a territory is not freed, even in no-fail mode
+DAILY = "daily"      # the Daily Gauntlet: one battle a day, the same for everyone (2026-12-18)
+DAILY_KEEP = 120     # days of daily history kept in the save
 
 
 def new_save():
@@ -84,6 +86,73 @@ def bounty_for(save, user_id, day):
     return cleared[h % len(cleared)]
 
 
+# ------------------------------------------------------------------------------------------- the Daily Gauntlet
+def daily_info(day):
+    """Today's gauntlet (UTC day): one land and territory (never a boss), picked from the date, so everyone gets the
+    same battle; it is open to every player whatever their progress."""
+    h = int(hashlib.sha1(("daily|%s" % day).encode()).hexdigest(), 16)
+    li = h % len(W.LANDS)
+    n = 1 + (h // 97) % 4
+    L = W.LANDS[li]
+    return {"day": day, "land": L["key"], "n": n, "name": L["territories"][n - 1][0], "emoji": L["emoji"], "land_name": L["name"]}
+
+
+def daily_streak(days, today):
+    """Days in a row with the gauntlet cleared, ending today (or yesterday, if today's isn't done yet)."""
+    done = set(days or [])
+    d = dt.date.fromisoformat(today)
+    if d.isoformat() not in done:
+        d -= dt.timedelta(days=1)
+    n = 0
+    while d.isoformat() in done:
+        n += 1
+        d -= dt.timedelta(days=1)
+    return n
+
+
+def daily_public(save, day):
+    dd = save.get("daily") or {}
+    days = dd.get("days") or []
+    today = dt.date.fromisoformat(day)
+    cal = [(today - dt.timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
+    best = dd.get("best") or {}
+    return dict(daily_info(day), done=day in days, streak=daily_streak(days, day), total=len(days),
+                cal=[{"day": d, "done": d in days, "today": d == day} for d in cal],
+                best=int(best.get("score") or 0) if best.get("day") == day else 0)
+
+
+def apply_daily(save, st, day):
+    """A finished Daily Gauntlet. The first clear of the day pays sprouts (more with a longer streak); replays only
+    improve today's best score. Pure: no table access."""
+    acc, cleared, stars = grade(st, False)
+    kcal = kcal_of(st, save["settings"].get("weight"))
+    punches = sum(v for k, v in st["moves"].items() if k not in ("duck", "lean", "block")) + st["flurry"]
+    tot = save["totals"]
+    tot.update(battles=tot["battles"] + 1, punches=tot["punches"] + punches, kcal=round(tot["kcal"] + kcal, 1),
+               seconds=tot["seconds"] + st["seconds"])
+    dd = dict(save.get("daily") or {})
+    days = list(dd.get("days") or [])
+    best = dict(dd.get("best") or {})
+    pouch = 1 + 0.15 * int(save["upgrades"].get("pouch", 0))
+    first = cleared and day not in days
+    rewards = []
+    if first:
+        days = (days + [day])[-DAILY_KEEP:]
+        streak = daily_streak(days, day)
+        sprouts = int((40 + 10 * min(streak - 1, 7)) * pouch)
+        rewards = [{"kind": "sprouts", "n": sprouts}, {"kind": "daily", "streak": streak}]
+    else:
+        sprouts = 5 if cleared else 3
+        rewards = [{"kind": "sprouts", "n": sprouts}]
+    save["sprouts"] = min(MAX_SPROUTS, save["sprouts"] + sprouts)
+    better = best.get("day") != day or st["score"] > int(best.get("score") or 0)
+    if better:
+        best = {"day": day, "score": st["score"]}
+    save["daily"] = {"days": days, "best": best}
+    return rewards, {"acc": acc, "cleared": cleared, "stars": stars, "kcal": kcal, "punches": punches, "first": first,
+                     "best": better and not first and cleared}
+
+
 def public_progress(save, user_id=""):
     day = C.now().date().isoformat()
     bounty = bounty_for(save, user_id, day)
@@ -95,6 +164,7 @@ def public_progress(save, user_id=""):
         "forge": forge_open(save), "objective": W.OBJECTIVES[min(save["story"], len(W.OBJECTIVES) - 1)],
         "bounty": bounty, "bounty_claimed": save.get("bounty_day") == day,
         "stars_total": sum(stars_of(save, t) for t in W.territory_ids()),
+        "daily": daily_public(save, day),
     }
 
 
@@ -232,7 +302,7 @@ def get_game():
 @anvil.server.callable
 def finish_battle(tid, stats):
     """Record a finished battle and hand out rewards. Guests may finish the Training Yard (nothing is stored)."""
-    if not isinstance(tid, str) or (tid != W.TRAINING and W.split_tid(tid) is None):
+    if not isinstance(tid, str) or (tid not in (W.TRAINING, DAILY) and W.split_tid(tid) is None):
         return C.fail("That territory doesn't exist.")
     user = C.me()
     st = clean_stats(stats)
@@ -246,6 +316,15 @@ def finish_battle(tid, stats):
     if C.rate_limited("battle", 240, 3600):
         return C.fail("That's a lot of battles for one hour. Drink some water and rest a little!")
     save = _load(user)
+    if tid == DAILY:
+        if st["follow"]:
+            return _finish_follow(user, save, tid, st)
+        rewards, g = apply_daily(save, st, C.now().date().isoformat())
+        _store(user, save)
+        app_tables.battles.add_row(user=user, territory=DAILY, stars=g["stars"], score=st["score"], accuracy=g["acc"],
+                                   seconds=st["seconds"], kcal=g["kcal"], punches=g["punches"], moves=st["moves"],
+                                   intensity=st["intensity"], created=C.now(), is_demo=False)
+        return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
     if not is_unlocked(save, tid):
         return C.fail("That territory is still held by the Horde. Clear the one before it first.")
     if st["follow"]:

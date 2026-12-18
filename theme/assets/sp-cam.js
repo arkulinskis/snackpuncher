@@ -10,7 +10,8 @@
      hands.L / .R     { x, y } metres from your neutral head (x right, y up), ext 0..1 (arm straight towards the camera)
      guard()          both fists up by your face (block)
      fistsUp()        both fists above your head (spice rage)
-     punches()        the punches thrown since the last call: [{hand, x, y, dir: null|'up'|'down'|'left'|'right', vx, vy, power}]
+     punches()        the punches thrown since the last call: [{hand, x, y, dir: null|'up'|'down'|'left'|'right', vx, vy, speed (m/s, an estimate), power 0-1}]
+     setSensitivity(k) 'firm' | 'normal' | 'easy' (SP.CAM_SENS)
      seen / lostFor   whether a body is in view, and for how long it hasn't been (seconds)
      draw(canvas)     the mirrored camera picture with your skeleton (green = left fist, red = right)
      feed(lm, world, tMs)  hand landmarks in directly (tests use this with SP_TEST.cam = 'fake'; no camera, no model)
@@ -26,6 +27,9 @@
   var NOSE = 0, LS = 11, RS = 12, LE = 13, RE = 14, LW = 15, RW = 16, LH = 23, RH = 24;
   var BONES = [[LS, RS], [LS, LE], [LE, LW], [RS, RE], [RE, RW], [LS, LH], [RS, RH], [LH, RH]];
   var PUNCH_SPEED = 1.5;      // m/s of the fist (across the picture, or towards the camera) that counts as a punch
+  /* Punch sensitivity (the camera panel's setting): the fist speed that counts. Easy suits slow webcams and dim rooms,
+     where the picture blurs and the measured speed comes out low. */
+  SP.CAM_SENS = { firm: 2.0, normal: 1.5, easy: 1.1 };
   var COOLDOWN = 0.2;         // s between two punches of the same fist
   var taskP = null;
 
@@ -62,6 +66,8 @@
     var hands = { L: mkHand('L'), R: mkHand('R') };
     var queue = [];
     var tr = { seen: false, lostFor: 0, ready: false, hands: hands, fake: fake };
+    var TH = PUNCH_SPEED;
+    tr.setSensitivity = function (k) { TH = SP.CAM_SENS[k] || PUNCH_SPEED; };
     function mkHand(h) { return { hand: h, x: 0, y: 0, rx: 0, ry: 0, ext: 0, vx: 0, vy: 0, vext: 0, t: 0, has: false, armed: true, last: -9, lastDir: null, peak: null }; }
 
     tr.start = function () {
@@ -144,19 +150,20 @@
     function detect(g) {
       var across = Math.hypot(g.vx, g.vy), fwd = g.vext * 1.4;
       var power = Math.max(across, fwd);
-      if (!g.armed) { if (power < PUNCH_SPEED * 0.45) g.armed = true; return; }
-      if (power >= PUNCH_SPEED && tNow - g.last > COOLDOWN) {
+      if (!g.armed) { if (power < TH * 0.45) g.armed = true; return; }
+      if (power >= TH && tNow - g.last > COOLDOWN) {
         if (!g.peak || power > g.peak.power) g.peak = { power: power, across: across, fwd: fwd, x: g.x, y: g.y, vx: g.vx, vy: g.vy };
         return;
       }
       if (g.peak) {   // past the fastest moment: report it
         var p = g.peak; g.peak = null; g.armed = false; g.last = tNow;
         var dir = null;
-        if (p.across > PUNCH_SPEED * 0.8 && p.across > p.fwd * 0.75) dir = Math.abs(p.vx) > Math.abs(p.vy) ? (p.vx > 0 ? 'right' : 'left') : (p.vy > 0 ? 'up' : 'down');
+        if (p.across > TH * 0.8 && p.across > p.fwd * 0.75) dir = Math.abs(p.vx) > Math.abs(p.vy) ? (p.vx > 0 ? 'right' : 'left') : (p.vy > 0 ? 'up' : 'down');
         var pullBack = dir && g.lastDir && OPP[g.lastDir] === dir && tNow - g.lastAt < 0.4;
         g.lastAt = tNow; g.lastDir = pullBack ? null : dir;
         if (pullBack) return;
-        queue.push({ hand: g.hand, x: p.x, y: p.y, dir: dir, vx: p.vx, vy: p.vy, power: Math.min(1, (p.power - PUNCH_SPEED) / 2.5 + 0.35) });
+        queue.push({ hand: g.hand, x: p.x, y: p.y, dir: dir, vx: p.vx, vy: p.vy, speed: p.power,
+                     power: Math.min(1, (p.power - TH) / 2.5 + 0.35) });
       }
     }
     tr.punches = function () { var q = queue; queue = []; return q; };

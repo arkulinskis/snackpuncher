@@ -38,6 +38,27 @@ workout ledger keeps score. Built on [Anvil](https://anvil.works) and three.js.
   leaning, both fists by the face (block) and both fists above the head (Spice Rage) play the battle. Your gloves follow
   your fists; a small picture-in-picture shows what the camera sees; "Can't see you" appears when you leave the frame
   (pauses after 4 s). Counts as a real fight (stars, treasures). Workout runs continue in camera mode.
+  Extras (2026-12-18): a **hand-speed meter** (each punch in km/h on the HUD, the battle's fastest and average in the
+  results, your record kept in this browser), **camera tuning** in the get-in-position panel (punch sensitivity
+  Firm/Normal/Easy, camera delay None/Some/Lots for slow webcams and dim rooms) and a **highlight replay** (a clip of
+  your best combo, the game with your camera picture in a corner, made in the browser, shown in the results with
+  Save video; never uploaded).
+- **Daily Gauntlet** (2026-12-18, Journey card): one battle a day (UTC), the same land and territory for every player
+  and open whatever your progress (never a boss). The first clear of the day pays 40 sprouts plus 10 per streak day
+  (up to +70); replays only improve today's best. A 14-day calendar shows your streak.
+- **Boss fights 2.0** (2026-12-18): in boss battles the ducks, leans and blocks are the boss's attacks (it rears back
+  and throws a glowing log, bomb or blow that arcs in from its height), and at 66% and 33% health it cracks, loses
+  toppings in a burst and darkens.
+- **Hit feedback** (2026-12-18): crumbs fly on in the punch's direction (further for harder punches); combo milestones
+  (10, 25, 50, 100, then every 50) give a golden flash, a quick camera punch-in and a moment of slow-motion crumbs
+  (only the effects slow; the music and judging don't).
+- **Coach voice** (2026-12-18, battle menu checkbox, on by default): spoken callouts ("Left jab", "Duck", "Lean left")
+  in follow-along and camera mode, plus combo milestones and boss damage, with the browser's own voices.
+- **Phone as a punch sensor** (2026-12-18, battle menu, signed in): the screen shows a 6-character code; on the phone
+  open `#remote` and type it. The phone's motion sensors feel each punch and send it straight to the screen over WebRTC
+  (Google/Cloudflare STUN only; the server passes the two connection notes once through `phone_links`, deleted on
+  connect or after 10 minutes). A phone punch lands on the punch snack due nearest in time (no hand or direction check);
+  body moves stay on the keys, pad or camera. Hits buzz the phone.
 - **Graphics** (2026-12-18): physically based materials with sky reflections, sun shadows, a shader sky per land (sun or
   moon, drifting clouds, stars in the Gloomfry Woods), height haze (exponential fog), drifting ground mist, soft glowing
   particles, a warm light flash where punches land. Computers also get bloom, light shafts from the sun, a wet path that

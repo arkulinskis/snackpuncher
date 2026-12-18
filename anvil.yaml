@@ -182,6 +182,38 @@ db_schema:
     indexes: []
     server: full
     title: Feedback
+  phone_links:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 200
+      name: code
+      type: string
+    - admin_ui:
+        order: 1
+        width: 200
+      name: user
+      target: users
+      type: link_single
+    - admin_ui:
+        order: 2
+        width: 200
+      name: offer
+      type: string
+    - admin_ui:
+        order: 3
+        width: 200
+      name: answer
+      type: string
+    - admin_ui:
+        order: 4
+        width: 200
+      name: created
+      type: datetime
+    indexes: []
+    server: full
+    title: Phone links
   saves:
     client: none
     columns:
@@ -300,13 +332,14 @@ db_schema:
     server: full
     title: Users
 metadata:
-  description: "A VR punching quest for Meta Quest and WebXR headsets: fight a horde of cartoon fast food across ten lands. Every battle is a workout. No headset? Use your webcam."
-  logo_img: "asset:icon-512.png"
-  title: "Snackpuncher: a VR punching workout quest for Meta Quest"
+  description: 'A VR punching quest for Meta Quest and WebXR headsets: fight a horde of cartoon fast food across ten lands.
+    Every battle is a workout. No headset? Use your webcam.'
+  logo_img: asset:icon-512.png
+  title: 'Snackpuncher: a VR punching workout quest for Meta Quest'
 name: Snackpuncher
 native_deps:
   head_html: |
-    <script src="_/theme/legal-kit.js?v=6d0d99d9bf"></script>
+    <script src="_/theme/legal-kit.js?v=d5fa7f25c8"></script>
     <!-- seo:start (APP_MAKER/seo: edit seo/apps/snackpuncher.json and run seo.py, not here) -->
     <link rel="canonical" href="https://snackpuncher.arvifun.com/">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
@@ -363,14 +396,15 @@ native_deps:
     <!-- Prepsto feedback panel: every "Submit feedback" link and button opens it (it is the only feedback channel). No floating button, no cookies, nothing loads until it is opened. Codes: APP_MAKER/prepsto-links.json -->
     <script src="https://prepsto.com/_/theme/widget.js" data-prepsto="j9t8eqs" data-button="false" data-label="Submit feedback" async></script>
     <link rel="stylesheet" href="_/theme/icons.css?v=8f508d76cd">
-    <link rel="stylesheet" href="_/theme/app.css?v=5f1edfb2d5">
+    <link rel="stylesheet" href="_/theme/app.css?v=f94109ded6">
     <script src="_/theme/app-kit.js?v=7393915faa"></script>
     <script src="_/theme/sp-kit.js?v=8596a3f96d"></script>
-    <script src="_/theme/sp.js?v=e5dc0b650f"></script>
+    <script src="_/theme/sp.js?v=7b0e9342c0"></script>
     <script src="_/theme/ark-music.js?v=cf4e0878da"></script>
-    <script src="_/theme/sp-fx.js?v=39b4bb3f09"></script>
-    <script src="_/theme/sp-cam.js?v=dfc43e6790"></script>
-    <script src="_/theme/sp-play.js?v=8c041dc6db"></script>
+    <script src="_/theme/sp-fx.js?v=cb44e8e2e8"></script>
+    <script src="_/theme/sp-cam.js?v=a3cdf824b5"></script>
+    <script src="_/theme/sp-phone.js?v=94f817d7df"></script>
+    <script src="_/theme/sp-play.js?v=345f7d81cc"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'

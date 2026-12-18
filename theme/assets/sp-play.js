@@ -33,7 +33,7 @@
 
     view.innerHTML = '<div class="pl" data-play><canvas data-cv></canvas><div class="pl-flash" data-flash></div>' +
       '<div class="pl-hud" data-hud hidden><div class="pl-hud-l"><button class="pl-icon" data-pause aria-label="Pause">❚❚</button>' +
-      '<div class="pl-score"><b data-score>0</b><span data-combo></span></div></div>' +
+      '<div class="pl-score"><b data-score>0</b><span data-combo></span></div><div class="pl-speed" data-speed hidden aria-hidden="true"><b data-speed-n>0</b><span>km/h</span></div></div>' +
       '<div class="pl-hud-c"><div class="pl-bar gold"><i data-prog></i></div><div class="pl-tname" data-tname></div></div>' +
       '<div class="pl-hud-r"><span>Vigor</span><div class="pl-bar red"><i data-vigor></i></div><div data-rage hidden><span>🌶️ Rage</span><div class="pl-bar gold"><i data-ragebar></i></div></div></div></div>' +
       '<div class="pl-callout" data-callout></div><div class="pl-cue" data-cue aria-live="polite"></div>' +
@@ -45,7 +45,9 @@
     var $ = function (s) { return view.querySelector(s); };
     var cv = $('[data-cv]'), panelWrap = $('[data-panelwrap]');
 
-    var alive = true, T, kit, renderer, scene, camera, world, audio = new SP.Audio();
+    var alive = true, T, kit, renderer, scene, camera, world, audio = new SP.Audio(), coach = SP.Coach();
+    var phone = null;   // the phone as a punch sensor (SP.PhoneLink in sp-phone.js), kept from battle to battle
+    var hl = null;   // the highlight replay recorder of a camera battle (SP.Highlight in sp-fx.js)
     var info, land, content, xr = { vr: false, ar: false }, mode = 'flat', session = null;
     var state = 'loading', B = null, cal = { x: 0, z: 0, h: 1.6 };
     var gloves = [], flatGloves = [], keys = {}, body = { duck: 0, lean: 0, block: 0 };
@@ -166,9 +168,22 @@
       var w = view.clientWidth || window.innerWidth, h = window.innerHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.fov = w < h ? 78 : 62;
+      camera.fov = baseFov = w < h ? 78 : 62;
       camera.updateProjectionMatrix();
     }
+    var baseFov = 62, slowmo = 0, fovKick = 0;
+    /* Combo milestones (10, 25, 50, 100, then every 50): a golden flash, a quick punch-in of the camera and the crumbs
+       hang in the air for a moment. Only the effects slow down; the music and the judging keep their timing. */
+    function milestone(n) {
+      slowmo = 0.75;
+      if (mode === 'flat' && !renderer.xr.isPresenting) fovKick = 1;
+      var f = $('[data-flash]'); f.classList.remove('gold'); void f.offsetWidth; f.classList.add('gold');
+      clearTimeout(flashT); flashT = setTimeout(function () { f.classList.remove('gold'); }, 450);
+      callout(n + ' COMBO!<small>' + (n >= 100 ? 'Legendary fists!' : n >= 50 ? 'Unstoppable!' : n >= 25 ? 'On fire!' : 'Keep it rolling!') + '</small>', 900);
+      if (audio.boom) audio.boom();
+      if (coach) coach.say(n + ' combo!', true);
+    }
+    function isMilestone(n) { return n === 10 || n === 25 || (n >= 50 && n % 50 === 0); }
 
     /* ---------------------------------------------------------------- effects: crumbs + floating words */
     function makeParts() {
@@ -180,13 +195,18 @@
       scene.add(mesh);
       return { mesh: mesh, N: N, next: 0, life: new Float32Array(N), p: new Float32Array(N * 3), v: new Float32Array(N * 3), m4: m4, col: col };
     }
-    function burst(pos, colors, n) {
+    /* dir (optional, [x, y, z]): the punch's direction; most crumbs fly on along it, harder punches further. */
+    function burst(pos, colors, n, dir, force) {
       n = n || 16;
+      var f = dir ? 2.2 + (force || 0.5) * 3.2 : 0;
       for (var k = 0; k < n; k++) {
         var i = parts.next; parts.next = (parts.next + 1) % parts.N;
         parts.life[i] = 0.7 + Math.random() * 0.3;
         parts.p[i * 3] = pos.x; parts.p[i * 3 + 1] = pos.y; parts.p[i * 3 + 2] = pos.z;
-        parts.v[i * 3] = (Math.random() - 0.5) * 3; parts.v[i * 3 + 1] = Math.random() * 2.6; parts.v[i * 3 + 2] = (Math.random() - 0.3) * 2.5;
+        var sp = dir ? 0.55 : 1, along = dir ? f * (0.45 + Math.random() * 0.75) : 0;
+        parts.v[i * 3] = (Math.random() - 0.5) * 3 * sp + (dir ? dir[0] * along : 0);
+        parts.v[i * 3 + 1] = Math.random() * 2.6 * sp + (dir ? dir[1] * along + 0.6 : 0);
+        parts.v[i * 3 + 2] = (Math.random() - 0.3) * 2.5 * sp + (dir ? dir[2] * along : 0);
         parts.mesh.setColorAt(i, parts.col.set(colors[k % colors.length]));
       }
       parts.mesh.instanceColor.needsUpdate = true;
@@ -356,7 +376,7 @@
         // follow-along: the snacks play themselves on the beat (the test robot, at real speed, music on) and big
         // callouts tell you what to shadowbox; run: this battle is a step of a workout run (SP.runStep)
         follow: !!follow, run: ctx.me ? SP.runStep(tid) : null,
-        cam: camMode && !follow
+        cam: camMode && !follow, camLag: camMode ? camTune().lag : 0, fastest: 0, speeds: 0, speedSum: 0
       };
       var lastB = chart.events.length ? chart.events[chart.events.length - 1].b : chart.beats;
       B.endB = lastB;
@@ -387,7 +407,9 @@
       stopMenuMusic(0.5);
       if (B.useAudio) audio.startMusic(B.chart.bpm, land.key, B.t0, B.chart.beats);
       state = 'battle';
-      if (SP.prog() && info.t.n === 1 && !info.training) SP.markScene('arrive-' + land.key);
+      if (hl) { hl.dispose(); hl = null; }
+      if (B.cam && SP.Highlight && SP.Highlight.supported()) { hl = SP.Highlight(cv, $('[data-pip]')); if (!hl.start()) hl = null; }
+      if (SP.prog() && info.t.n === 1 && !info.training && !info.daily) SP.markScene('arrive-' + land.key);
     }
     function spawnBoss() {
       var g = kit.boss(land.boss.model);
@@ -397,9 +419,60 @@
       var bar = vrCanvasPlane(2.4, 0.42, function () {});
       bar.position.set(0, 0.36, 0); bar.scale.setScalar(1 / 10);
       g.add(bar);
-      B.boss = { obj: g, bar: bar, shake: 0 };
+      B.boss = { obj: g, bar: bar, shake: 0, stage: 0, throwT: 0, debris: [], parts: [] };
+      // Boss fights 2.0: the boss's own materials (so the damage tint doesn't spread to other snacks) and its small
+      // parts (toppings, horns, sprinkles), which fly off as it takes damage
+      var pupils = g.userData.pupils || [];
+      g.traverse(function (m) {
+        if (!m.isMesh || m === bar || bar.children.indexOf(m) >= 0) return;
+        if (m.material && !Array.isArray(m.material)) m.material = m.material.clone();
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        if (pupils.indexOf(m) < 0 && m.parent === g) B.boss.parts.push(m);
+      });
+      B.boss.parts.sort(function (a, b) { return a.geometry.boundingSphere.radius * a.scale.x - b.geometry.boundingSphere.radius * b.scale.x; });
+      B.boss.parts = B.boss.parts.slice(0, Math.max(2, Math.floor(B.boss.parts.length * 0.5)));
       B.bossHp = B.bossMax;
       drawBossBar();
+    }
+    /* The boss at 66% and 33% health: toppings fly off in a burst, cracks open and it darkens. */
+    function bossDamage(stage) {
+      var bo = B.boss, g = bo.obj;
+      bo.stage = stage;
+      var n = Math.min(bo.parts.length, stage === 1 ? 3 : 4);
+      for (var i = 0; i < n; i++) {
+        var m = bo.parts.splice(Math.floor(Math.random() * bo.parts.length), 1)[0];
+        var wp = m.getWorldPosition(new T.Vector3()), wq = m.getWorldQuaternion(new T.Quaternion()), ws = m.getWorldScale(new T.Vector3());
+        g.remove(m); scene.add(m); m.position.copy(wp); m.quaternion.copy(wq); m.scale.copy(ws);
+        bo.debris.push({ m: m, v: new T.Vector3((Math.random() - 0.5) * 6, 4 + Math.random() * 3, 2 + Math.random() * 3), spin: (Math.random() - 0.5) * 12, life: 1.6 });
+        burst(wp, ['#' + m.material.color.getHexString(), '#ffd36a', '#fff3dc'], 14);
+      }
+      var cr = kit.mat('#1b130c');
+      for (var c = 0; c < 3 + stage * 2; c++) {   // cracks: thin dark slivers on the front of the boss
+        var k = new T.Mesh(kit.G.box(0.006, 0.07, 0.004), cr);
+        k.scale.y = 0.7 + Math.random() * 0.8;
+        k.position.set((Math.random() - 0.5) * 0.14, 0.02 + (Math.random() - 0.5) * 0.12, 0.1 + Math.random() * 0.02);
+        k.rotation.z = (Math.random() - 0.5) * 2.2;
+        g.add(k);
+      }
+      g.traverse(function (m) { if (m.isMesh && m.material && m.material.color && m.material !== cr && !m.material.map) m.material.color.multiplyScalar(0.8); });
+      bo.shake = 0.5;
+      popup(stage === 1 ? 'CRACKING!' : 'CRUMBLING!', g.position.clone().setY(3.4), '#ffd36a', 1.6);
+      audio.boom();
+      if (coach) coach.say(stage === 1 ? 'It\'s cracking!' : 'Almost there!', true);
+    }
+    function stepBossFx(dt, t) {
+      var bo = B.boss;
+      for (var i = bo.debris.length - 1; i >= 0; i--) {
+        var d = bo.debris[i];
+        d.life -= dt; d.v.y -= 9 * dt;
+        d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += d.spin * dt; d.m.rotation.z += d.spin * 0.7 * dt;
+        if (d.life <= 0) { scene.remove(d.m); bo.debris.splice(i, 1); }
+      }
+      if (bo.throwT > 0) {   // throwing an attack: rear back, then lunge
+        bo.throwT = Math.max(0, bo.throwT - dt);
+        var k = 1 - bo.throwT / 0.45;
+        bo.obj.rotation.x = k < 0.4 ? -0.35 * (k / 0.4) : -0.35 + 0.65 * Math.sin(Math.min(1, (k - 0.4) / 0.6) * Math.PI);
+      } else if (!B.bossDown) bo.obj.rotation.x *= Math.max(0, 1 - dt * 8);
     }
     function drawBossBar() {
       if (!B.boss) return;
@@ -436,6 +509,12 @@
         kit.add(g, kit.G.ico(0.22, 1), '#b8322a', null, null, null, { emissive: '#5a0a00', emissiveIntensity: 0.4 });
         var sp3 = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label('BLOCK', '#ffd36a'), transparent: true })); sp3.scale.set(0.6, 0.19, 1); sp3.position.y = 0.36; g.add(sp3);
       }
+      if (B.boss && SP.isBody(ev.move) && !B.bossDown) {   // Boss fights 2.0: the boss throws it at you
+        o.bossAttack = true;
+        kit.add(g, kit.G.ico(0.24, 1), '#ff6a1a', null, null, null, { emissive: '#ff4a00', emissiveIntensity: 2.4, transparent: true, opacity: 0.35 });
+        B.boss.throwT = 0.45;
+        popup(ev.move === 'duck' ? '⚠ DUCK!' : ev.move === 'lean' ? '⚠ DODGE!' : '⚠ BLOCK!', B.boss.obj.position.clone().setY(3.1), '#ff8a78', 1.2);
+      }
       o.obj = g;
       g.position.set(o.x, o.y, o.arrZ - (o.t - now()) * B.speed);
       scene.add(g);
@@ -448,6 +527,8 @@
       var wrongHand = glove && glove.hand && o.hand !== 'A' && glove.hand !== o.hand;
       var weak = quality < 0.3 || wrongHand;
       B.combo++; B.maxCombo = Math.max(B.maxCombo, B.combo); B.mult = Math.min(B.cap, 1 + Math.floor(B.combo / 8));
+      if (isMilestone(B.combo)) milestone(B.combo);
+      if (hl) hl.combo(B.combo);
       var pts = Math.round(100 * (0.7 + 0.3 * power) * (weak ? 0.5 : 1) * B.mult * B.gaunt * (B.rageOn ? 2 : 1));
       B.score += pts;
       if (weak) B.weak++; else B.hits++;
@@ -455,17 +536,24 @@
       B.vigor = Math.min(B.maxVigor, B.vigor + 1.5);
       if (B.hasRage && !B.rageOn) B.rage = Math.min(1, B.rage + 1 / 30);
       var p = o.obj.position;
-      burst(p, o.food ? colorsOf(o.food) : ['#ffd36a'], 18);
+      var pd = o.dir;
+      if (glove && glove.vel && glove.speed > 0.1) pd = [glove.vel.x / glove.speed, glove.vel.y / glove.speed, glove.vel.z / glove.speed];
+      burst(p, o.food ? colorsOf(o.food) : ['#ffd36a'], weak ? 14 : 22, pd, weak ? 0.2 : power);
       if (impact) { impact.position.copy(p); impact.color.set(weak ? '#fff3dc' : '#ffcf6a'); impactI = weak ? 3 : 5 + power * 6; }
       popup(weak ? (wrongHand ? 'WRONG FIST' : 'WEAK') : power > 0.65 ? 'SMASH!' : 'HIT', p, weak ? '#fffaf0' : power > 0.65 ? '#ffd36a' : '#b6e07a', weak ? 0.36 : 0.44);
       audio.hit(power, weak);
       if (glove) buzz(glove, weak ? 0.3 : 0.5 + power * 0.5, 45);
-      if (B.boss) { B.bossHp = Math.max(0, B.bossHp - 1); B.boss.shake = 0.25; drawBossBar(); if (B.bossHp === 0 && !B.bossDown) { B.bossDown = true; popup('BOSS DOWN!', B.boss.obj.position.clone().setY(3), '#ffd36a', 2.2); audio.boom(); } }
+      if (phone && phone.connected) phone.hit(weak ? 0.2 : power);
+      if (B.boss) { B.bossHp = Math.max(0, B.bossHp - 1); B.boss.shake = Math.max(B.boss.shake, 0.25); drawBossBar();
+        var bstage = B.bossHp / B.bossMax <= 0.33 ? 2 : B.bossHp / B.bossMax <= 0.66 ? 1 : 0;
+        if (bstage > B.boss.stage && B.bossHp > 0) bossDamage(bstage); if (B.bossHp === 0 && !B.bossDown) { B.bossDown = true; popup('BOSS DOWN!', B.boss.obj.position.clone().setY(3), '#ffd36a', 2.2); audio.boom(); } }
     }
     function scoreBody(o) {
       if (o.done) return;
       o.done = true; o.hitAt = now();
       B.combo++; B.maxCombo = Math.max(B.maxCombo, B.combo); B.mult = Math.min(B.cap, 1 + Math.floor(B.combo / 8));
+      if (isMilestone(B.combo)) milestone(B.combo);
+      if (hl) hl.combo(B.combo);
       B.score += Math.round(100 * B.mult * B.gaunt * (B.rageOn ? 2 : 1));
       B.hits++; addMove(o.move);
       B.vigor = Math.min(B.maxVigor, B.vigor + 1.5);
@@ -478,6 +566,7 @@
       if (o.done) return;
       o.done = true; o.missed = true;
       B.combo = 0; B.mult = 1; B.misses++;
+      if (hl) hl.combo(0);
       var p = SP.isBody(o.move) ? headPos().clone().setZ(headPos().z - 0.6) : o.obj.position;
       if (B.lid > 0) { B.lid--; popup('POT LID!', p, '#ffd36a'); audio.tick(); return; }
       B.vigor -= 9;
@@ -516,7 +605,7 @@
         spawn(e);
       }
       if ((test && test.autoplay) || B.follow) autoplay(t);
-      if (B.follow) cueStep(t);
+      if (B.follow || B.cam) cueStep(t);
       // move + judge
       var head = headPos();
       for (var i = B.live.length - 1; i >= 0; i--) {
@@ -528,15 +617,15 @@
           if (k > 1) { scene.remove(o.obj); B.live.splice(i, 1); }
           continue;
         }
-        o.obj.position.set(o.x, o.y + (o.food ? Math.sin(t * 5 + o.ev.b) * 0.012 : 0), z);
+        o.obj.position.set(o.x, o.y + (o.food ? Math.sin(t * 5 + o.ev.b) * 0.012 : 0) + (o.bossAttack ? (3.2 - o.y) * Math.pow(Math.max(0, Math.min(1, (o.t - t) / B.lead)), 1.6) : 0), z);
         if (o.food) { o.food.rotation.y = Math.sin(t * 2 + o.ev.b) * 0.25; (o.food.userData.pupils || []).forEach(function (pp, n) { pp.position.x = pp.userData.base.x + Math.sin(t * 9 + n * 2 + o.ev.b) * 0.008; }); }
         if (!o.done) {
           if (!SP.isBody(o.move)) {
-            if (t > o.t + 0.32) miss(o);
-          } else if (t > o.t - (o.move === 'block' ? 0.25 : 0.13)) {   // judged on the frames around arrival (a dropped frame can't skip it)
+            if (t > o.t + 0.32 + B.camLag) miss(o);
+          } else if (t - B.camLag > o.t - (o.move === 'block' ? 0.25 : 0.13)) {   // judged on the frames around arrival (a dropped frame can't skip it)
             var okBody = o.move === 'duck' ? head.y < cal.h - B.duckNeed : o.move === 'lean' ? (head.x - cal.x) * -o.side > B.leanNeed : guarding(head);
             if (okBody) scoreBody(o);
-            else if (t > o.t + (o.move === 'block' ? 0.06 : 0.13)) miss(o);
+            else if (t - B.camLag > o.t + (o.move === 'block' ? 0.06 : 0.13)) miss(o);
           }
         }
         var gone = z > cal.z + 2.5 || (o.done && o.move === 'block' && !o.missed) || (o.done && SP.isBody(o.move) && t > o.t + 0.6);
@@ -559,23 +648,47 @@
         if (B.hasRage && B.rage >= 1 && !B.rageOn && gloves.length === 2 && gloves.every(function (g) { return g.tracked && g.pos.y > head.y + 0.05; })) rage();
       }
       if (B.cam && cam) camJudge(t);
+      if (phone && phone.connected && mode === 'flat') phoneJudge(t);
       if (B.rageOn && t > B.rageUntil) { B.rageOn = false; B.rage = 0; }
       // the end
       B.progress = Math.min(1, Math.max(0, (t - B.t0) / (B.endB * B.spb + 1)));
+      if (B.boss) stepBossFx(dt, t);
       if (B.boss) { var bo = B.boss.obj; bo.rotation.y = Math.sin(t * 0.8) * 0.3; if (B.boss.shake > 0) { B.boss.shake -= dt; bo.position.x = cal.x + Math.sin(t * 60) * 0.15; } else bo.position.x = cal.x; if (B.bossDown) { bo.scale.multiplyScalar(Math.max(0.9, 1 - dt * 1.5)); bo.rotation.z += dt * 3; } }
       if (B.idx >= ev.length && !B.live.some(function (o) { return !o.done; }) && t > B.t0 + B.endB * B.spb + 0.8) endBattle();
     }
+    /* Camera tuning (the camera panel; kept in this browser): punch sensitivity and how far the camera lags behind. */
+    var LAGS = { none: 0, some: 0.1, lots: 0.2 };
+    function camTune() {
+      var t = UI.store.get('sp_camtune', {}) || {};
+      return { sens: SP.CAM_SENS[t.sens] ? t.sens : 'normal', lagKey: LAGS[t.lag] != null ? t.lag : 'none', lag: LAGS[t.lag] || 0 };
+    }
+    /* The hand-speed meter: each camera punch's speed in km/h on the HUD, and the battle's fastest. It's an estimate
+       from the picture (shoulder width as the ruler), good for beating your own record, not for a lab. */
+    var speedT = 0;
+    function kmh(ms) { return Math.round(ms * 3.6); }
+    function speedMeter(ms) {
+      if (!ms || !B) return;
+      B.fastest = Math.max(B.fastest, ms); B.speeds++; B.speedSum += ms;
+      var el = $('[data-speed]'), n = $('[data-speed-n]');
+      n.textContent = String(kmh(ms)); el.hidden = false;
+      el.classList.toggle('hot', ms >= B.fastest - 0.01 && B.speeds > 3);
+      clearTimeout(speedT); speedT = setTimeout(function () { el.hidden = true; }, 1400);
+    }
+    /* The fastest camera punch ever thrown in this browser (UI.store 'sp_fastest' = {ms, at}). */
+    function fastestRecord() { var r = UI.store.get('sp_fastest', null); return r && r.ms ? r : null; }
     /* Camera mode: each punch the tracker saw (sp-cam.js punches()) lands on the snack nearest its fist, in time and
        in place (metres from your neutral head, like the snacks' POS), with some slack for the camera's delay.
        Straight punches suit jabs and lunges; uppercuts, hammer fists and hooks want the swing in the arrow's direction. */
     function camJudge(t) {
       var ps = cam.punches();
       if (B.follow || (test && test.autoplay)) return;
+      var tl = t - B.camLag;   // the camera's picture (and so the punch) is a little behind
       ps.forEach(function (p) {
+        speedMeter(p.speed);
         var gi = p.hand === 'L' ? 0 : 1, best = null, bestS = 1e9;
         B.live.forEach(function (o) {
           if (o.done || SP.isBody(o.move)) return;
-          var dtm = o.t - t;
+          var dtm = o.t - tl;
           if (dtm > 0.55 || dtm < -0.38) return;
           var d = Math.hypot(p.x - (o.x - cal.x), p.y - (o.y - cal.h));
           if (d > 0.45) return;
@@ -626,11 +739,19 @@
       var mv = content.moves[o.move];
       return (o.hand === 'L' ? 'LEFT ' : o.hand === 'R' ? 'RIGHT ' : '') + (mv ? mv.name.toUpperCase() : o.move.toUpperCase());
     }
+    function spoken(o) {   // what the coach says for a snack: "Left jab", "Duck", "Lean left", "Block"
+      if (o.move === 'duck') return 'Duck';
+      if (o.move === 'block') return 'Block';
+      if (o.move === 'lean') return o.side > 0 ? 'Lean left' : 'Lean right';
+      var mv = content.moves[o.move], nm = (mv ? mv.name : o.move).toLowerCase();
+      return (o.hand === 'L' ? 'Left ' : o.hand === 'R' ? 'Right ' : '') + nm;
+    }
     function cueStep(t) {
       var due = B.live.filter(function (o) { return !o.cued && !o.done && o.t - t <= B.spb + 0.05; });
       if (!due.length) return;
       due.sort(function (a, b) { return a.t - b.t; });
       var words = due.map(function (o) { o.cued = true; return cueText(o); });
+      coach.say(due.map(spoken).join(', '));
       var el = $('[data-cue]');
       el.textContent = words.join(' + ');
       el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
@@ -683,6 +804,7 @@
         });
       }
       if (B.cam && cam) cam.punches().forEach(function (p) { flatPunch(p.hand === 'L' ? 0 : 1, c.obj.position); flurryHit({ hand: p.hand }); });
+      if (phone && phone.connected && mode === 'flat') phone.punches().forEach(function (p, i) { var h = (B.flurry + i) % 2 ? 'R' : 'L'; flatPunch(h === 'L' ? 0 : 1, c.obj.position); flurryHit({ hand: h }); phone.hit(p.power); });
       // the test robot (and follow-along) punches 4 times a second of game time, catching up when frames are slow
       if ((test && test.autoplay) || B.follow) {
         if (t > c.nextAuto) flatPunch(B.flurry % 2, c.obj.position);
@@ -720,7 +842,7 @@
       if (!alive) return;
       state = 'saving';
       $('[data-hud]').hidden = true; $('[data-pip]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
-      if (B.boss) { scene.remove(B.boss.obj); }
+      if (B.boss) { scene.remove(B.boss.obj); B.boss.debris.forEach(function (d) { scene.remove(d.m); }); }
       var st = stats();
       var out = UI.apiQuiet('finish_battle', tid, st).then(function (r) {
         if (r.progress) SP.setProgress(r.progress);
@@ -743,6 +865,7 @@
         else if (w.kind === 'land') { var L = SP.land(w.id); em = L.emoji; title = L.name + ' is open'; sub = L.blurb; }
         else if (w.kind === 'forge') { em = '⚒️'; title = 'Granny\'s forge is open'; sub = 'Gauntlets, guards and charms in the Village'; }
         else if (w.kind === 'skin') { var c = content.categories.filter(function (x) { return x.key === w.id; })[0]; em = '🥊'; title = c.skin + ' gloves unlocked'; sub = 'You finished ' + c.name + '!'; cls = 'legendary'; }
+        else if (w.kind === 'daily') { em = '🔥'; title = w.streak > 1 ? w.streak + '-day streak!' : 'Streak started!'; sub = 'Come back tomorrow for a new gauntlet and more sprouts'; cls = w.streak >= 7 ? 'legendary' : ''; }
         else if (w.kind === 'bounty') { em = '🎯'; title = 'Daily bounty!'; sub = 'Double sprouts for this territory today'; }
         else if (w.kind === 'victory') { em = '🍲'; title = 'The Everpot bubbles again!'; sub = 'You saved Nourra. Now find everyone you missed.'; cls = 'legendary'; }
         else return null;
@@ -754,6 +877,7 @@
       if (r.error) return 'Saved? Not quite.';
       if (B && B.follow) return 'Follow-along done!';
       if (info.training) return r.cleared ? 'Training complete!' : 'Keep practising!';
+      if (info.daily) return r.cleared ? (r.first ? 'Daily Gauntlet cleared!' : r.best ? 'New best for today!' : 'Gauntlet cleared again') : 'The gauntlet holds. Try again!';
       if (r.cleared) return info.t.boss ? land.boss.name + ' is defeated!' : info.t.name + ' is free!';
       return B.failed ? 'Out of vigor' : 'The Horde holds… for now';
     }
@@ -826,14 +950,38 @@
           '<div><b>' + (st.flurry || 0) + '</b><span>flurry punches</span></div><div><b>' + kcalTxt + '</b><span>kcal (est.)</span></div>'
         : '<div><b>' + B.score.toLocaleString() + '</b><span>score</span></div><div><b>' + acc + '%</b><span>hits</span></div>' +
           '<div><b>' + B.maxCombo + '</b><span>best combo</span></div><div><b>' + kcalTxt + '</b><span>kcal (est.)</span></div>';
+      if (hl) {   // the highlight replay: the best combo of this camera battle, kept in memory only
+        var mine = hl;
+        mine.finish().then(function (clip) {
+          var box = $('[data-highlight]');
+          if (!box || hl !== mine) return;
+          if (!clip) { box.innerHTML = '<p class="muted">No highlight this time: land a few combos and there will be one.</p>'; return; }
+          var ext = /mp4/.test(clip.type) ? 'mp4' : 'webm';
+          box.innerHTML = '<div class="pl-hl-head"><b>🎬 Highlight: ' + clip.combo + ' combo</b><a class="ui-btn sm" data-hl-save href="' + clip.url + '" download="snackpuncher-highlight.' + ext + '">Save video</a></div>' +
+            '<video src="' + clip.url + '" controls muted playsinline loop autoplay aria-label="Highlight replay of your best combo"></video>' +
+            '<p class="pl-note">Kept on this device only, and gone when you leave this page unless you save it.</p>';
+        }, function (e) {
+          var box = $('[data-highlight]');
+          if (box) box.innerHTML = '<p class="muted">The highlight couldn\'t be made: ' + esc(e && e.message || 'recording failed') + '</p>';
+        });
+      }
       var runBox = runBoxHtml();
+      var speedBox = '';
+      if (B.cam && B.fastest > 0) {   // the hand-speed meter's summary + this browser's record
+        var rec = fastestRecord(), isRec = !rec || B.fastest > rec.ms;
+        if (isRec) UI.store.set('sp_fastest', { ms: B.fastest, at: Date.now() });
+        speedBox = '<div class="pl-speedres" data-speedres><span class="em" aria-hidden="true">⚡</span><div><b>Fastest punch: ' + kmh(B.fastest) + ' km/h</b>' +
+          '<span>Average ' + kmh(B.speedSum / Math.max(1, B.speeds)) + ' km/h over ' + B.speeds + ' punches · ' +
+          (isRec ? (rec ? 'New record! (was ' + kmh(rec.ms) + ' km/h)' : 'Your first record') : 'Your record: ' + kmh(rec.ms) + ' km/h') + '</span></div>' +
+          (isRec && rec ? '<span class="ui-badge gold">New record</span>' : '') + '</div>';
+      }
       panelWrap.innerHTML = '<div class="pl-panel" data-results data-cleared="' + (r.cleared ? 1 : 0) + '"' + (fol ? ' data-follow-results' : '') + '>' +
         '<div class="pl-res-head"><h2>' + esc(resultTitle(r)) + '</h2><p class="pl-land">' + esc(info.training ? 'The Training Yard' : land.emoji + ' ' + land.name) + (fol ? ' · ' + esc(info.t.name) : '') + '</p>' +
         (fol ? '' : '<div class="big-stars">' + [0, 1, 2].map(function (i) { return i < stars ? '★' : '<span class="off">★</span>'; }).join('') + '</div>') +
         (r.best && !fol ? '<span class="ui-badge gold">New best score!</span>' : '') + '</div>' +
         (r.error ? '<div class="ui-error" style="margin-top:12px">' + esc(r.error) + '</div>' : '') +
         runBox +
-        '<div class="pl-nums">' + nums + '</div>' +
+        '<div class="pl-nums">' + nums + '</div>' + speedBox + (hl ? '<div class="pl-hl" data-highlight aria-live="polite"><p class="muted">🎬 Making your highlight…</p></div>' : '') +
         (fol && !r.guest && !r.error ? '<div class="ui-note">🧍 Logged to your workout. Treasures need a real fight.</div>' : '') +
         (fol && r.guest ? '<div class="ui-note">Nice shadowboxing! <b>Sign up</b> to log every workout and start the journey across Nourra.</div>' : '') +
         (r.guest && !fol ? '<div class="ui-note">Nice punching! <b>Sign up</b> to save your progress and start the journey across Nourra.</div>' : '') +
@@ -898,7 +1046,7 @@
       cal = { x: h.x, z: h.z, h: Math.max(0.9, h.y) };
       var arrive = 'arrive-' + land.key;
       var p = SP.prog();
-      if (!info.training && info.t.n === 1 && p && p.scenes.indexOf(arrive) < 0) { SP.markScene(arrive); return vrStory(arrive, vrStartCard); }
+      if (!info.training && !info.daily && info.t.n === 1 && p && p.scenes.indexOf(arrive) < 0) { SP.markScene(arrive); return vrStory(arrive, vrStartCard); }
       var st = settings(), chart = SP.chart(tid, st), counts = {};
       chart.events.forEach(function (e) { if (e.move) counts[e.move] = (counts[e.move] || 0) + 1; });
       var movesLine = Object.keys(counts).map(function (m) { return content.moves[m].icon + ' ' + content.moves[m].name; }).join('  ');
@@ -1024,9 +1172,10 @@
     }
     function abort() {
       if (!B) return;
-      audio.stopMusic();
+      audio.stopMusic(); coach.stop();
+      if (hl) { hl.dispose(); hl = null; }
       B.live.forEach(function (o) { scene.remove(o.obj); });
-      if (B.boss) scene.remove(B.boss.obj);
+      if (B.boss) { scene.remove(B.boss.obj); B.boss.debris.forEach(function (d) { scene.remove(d.m); }); }
       if (B.cage) scene.remove(B.cage.obj);
       B = null; state = 'menu';
       $('[data-hud]').hidden = true; $('[data-pad]').hidden = true; $('[data-callout]').innerHTML = ''; $('[data-cue]').textContent = '';
@@ -1148,7 +1297,7 @@
       var st = settings(), chart = SP.chart(tid, st), counts = {};
       chart.events.forEach(function (e) { if (e.move) counts[e.move] = (counts[e.move] || 0) + 1; });
       var p = SP.prog(), arrive = 'arrive-' + land.key;
-      var showScene = !info.training && info.t.n === 1 && (!p || p.scenes.indexOf(arrive) < 0);
+      var showScene = !info.training && !info.daily && info.t.n === 1 && (!p || p.scenes.indexOf(arrive) < 0);
       var vil = info.t.villager && content.villagers[info.t.villager];
       var best = p && p.terr[tid];
       var bounty = p && p.bounty === tid && !p.bounty_claimed;
@@ -1171,8 +1320,11 @@
         '<h2>' + esc(info.t.name) + '</h2>' +
         '<p class="pl-land">' + esc(info.training ? 'Lesson zero' : land.emoji + ' ' + land.name + ' · ' + land.element) + '</p>' +
         '<p class="muted" style="margin:0">' + esc(info.training ? 'Sir Broccolot will teach you every move, one at a time: jabs, ducks, leans, uppercuts, hooks, hammer fists, lunges and blocks. Then a little of everything.' :
+          info.daily ? 'Today\'s gauntlet in ' + land.name + ': the same battle for every player, wherever they are on the journey. Clear it once a day for bonus sprouts and keep your streak going.' :
           info.t.boss ? land.boss.blurb : land.blurb) + '</p>' +
-        '<div class="pl-meta">' + (info.t.boss ? '<span class="ui-badge bad">Boss: ' + esc(land.boss.name) + '</span>' : '') +
+        '<div class="pl-meta">' + (info.daily && p.daily ? (p.daily.streak ? '<span class="ui-badge gold">🔥 ' + p.daily.streak + '-day streak</span>' : '') +
+          (p.daily.done ? '<span class="ui-badge good">✓ Done today</span>' : '') + (p.daily.best ? '<span class="ui-badge">Today\'s best ' + Number(p.daily.best).toLocaleString() + '</span>' : '') : '') +
+        (info.t.boss ? '<span class="ui-badge bad">Boss: ' + esc(land.boss.name) + '</span>' : '') +
         (vil ? '<span class="ui-badge good">Rescue ' + esc(vil.emoji + ' ' + vil.name) + '</span>' : '') +
         (bounty ? '<span class="ui-badge gold">🎯 Today\'s bounty: double sprouts</span>' : '') +
         '<span class="ui-badge">♩ ' + chart.bpm + ' bpm</span><span class="ui-badge">⏱ about ' + Math.round(chart.secs / 60 + 0.4) + ' min</span>' +
@@ -1185,13 +1337,16 @@
         }).join('') + '</div>' +
         '<div class="pl-row"><div class="ui-seg" role="group" aria-label="Intensity">' + ['gentle', 'steady', 'beast'].map(function (k) {
           return '<button type="button" data-int="' + k + '" class="' + (st.intensity === k ? 'on' : '') + '">' + content.intensity[k].name + '</button>';
-        }).join('') + '</div><label class="ui-check"><input type="checkbox" data-seated' + (st.seated ? ' checked' : '') + '> Seated (no ducks or lunges)</label></div>' +
+        }).join('') + '</div><label class="ui-check"><input type="checkbox" data-seated' + (st.seated ? ' checked' : '') + '> Seated (no ducks or lunges)</label>' +
+          (coach.supported ? '<label class="ui-check" title="Spoken callouts in follow-along and camera mode"><input type="checkbox" data-coach' + (coach.on() ? ' checked' : '') + '> 🗣️ Coach voice</label>' : '') + '</div>' +
         '<div class="pl-go">' +
         (xr.vr ? '<button class="ui-btn gold lg" data-xr="vr">🥽 Enter VR</button>' : '') +
         (xr.ar ? '<button class="ui-btn lg" data-xr="ar">🏠 VR with passthrough <small>(see your room)</small></button>' : '') +
         '<button class="ui-btn ' + (xr.vr ? '' : 'gold') + ' lg" data-cam title="Your webcam watches your fists, ducks, leans and guard">📷 Box with your camera <small>(no headset)</small></button>' +
         '<div class="pl-go-two"><button class="ui-btn ' + (xr.vr ? '' : 'primary') + ' lg" data-flat>🖥️ Play on this screen</button>' +
-          '<button class="ui-btn lg" data-follow title="The snacks punch themselves to the music; big callouts tell you what to throw, and you shadowbox">🧍 Follow along</button></div></div>' +
+          '<button class="ui-btn lg" data-follow title="The snacks punch themselves to the music; big callouts tell you what to throw, and you shadowbox">🧍 Follow along</button></div>' +
+        (!xr.vr && ctx.me && SP.phoneSupported && SP.phoneSupported() ? '<button type="button" class="ui-btn ' + (phone && phone.connected ? 'primary' : 'ghost') + ' sm pl-phone-btn" data-phone>' +
+          (phone && phone.connected ? '📱 Phone connected: punches count from it' : '📱 Use your phone as a punch sensor') + '</button>' : '') + '</div>' +
         '<p class="pl-note">' + (xr.vr ? '🛡️ Clear about 2 × 2 m around you, tighten the wrist straps, and keep water nearby.'
           : '<b>Camera</b>: stand about 2 m back and really punch, duck and lean; the picture never leaves your device. <b>On this screen</b>: click or tap the snacks; drag up, down or sideways for uppercuts, hammer fists and hooks; ←/→ lean, ↓ duck, space blocks. <b>Follow along</b>: shadowbox the callouts. It counts as a workout, not a win.') + '</p>' +
         handoff + '</div>';
@@ -1237,11 +1392,13 @@
         '<ul class="pl-cam-tips"><li>Stand about 2 m back: head, shoulders and both hands in the picture. Light in front of you, not behind.</li>' +
         '<li><b>Jab</b> straight at the screen. <b>Uppercut</b>, <b>hammer fist</b> and <b>hook</b>: swing the way the arrow points.</li>' +
         '<li><b>Duck</b> and <b>lean</b> for real. Both fists by your face = <b>block</b>. Both fists above your head = spice rage.</li></ul>' +
+        camTuneHtml() +
         '<p class="pl-note">🔒 The tracking runs in your browser. Your picture is never uploaded or saved.</p>' +
         '<div class="pl-go"><button type="button" class="ui-btn ghost" data-cam-cancel>← Back</button></div></div>';
       panelWrap.scrollTop = 0;
       if (cam && cam.ready) return;   // already on: just stand still again
       if (!cam) cam = SP.Cam();
+      cam.setSensitivity(camTune().sens);
       var mine = cam;
       mine.start().then(function () {
         if (!alive || cam !== mine) { mine.stop(); return; }
@@ -1254,6 +1411,18 @@
         UI.toast(e.message, 'error');
       });
     }
+    function camTuneHtml() {
+      var tu = camTune();
+      function seg(name, label, opts, on) {
+        return '<div class="pl-tune-row"><span id="tune-' + name + '">' + label + '</span><div class="ui-seg" role="group" aria-labelledby="tune-' + name + '">' + opts.map(function (o) {
+          return '<button type="button" data-tune="' + name + '" data-val="' + o[0] + '" aria-pressed="' + (o[0] === on) + '" class="' + (o[0] === on ? 'on' : '') + '">' + o[1] + '</button>';
+        }).join('') + '</div></div>';
+      }
+      return '<details class="pl-tune" data-tune-box' + (tu.sens !== 'normal' || tu.lagKey !== 'none' ? ' open' : '') + '><summary>⚙ Punches not counting? Tune the camera</summary>' +
+        seg('sens', 'Punch sensitivity', [['firm', 'Firm'], ['normal', 'Normal'], ['easy', 'Easy']], tu.sens) +
+        seg('lag', 'Camera delay', [['none', 'None'], ['some', 'Some'], ['lots', 'Lots']], tu.lagKey) +
+        '<p class="pl-note">Slow webcam or a dim room? <b>Easy</b> counts slower punches. If hits land late, add <b>delay</b>.</p></details>';
+    }
     function stepCamCal() {
       if (!cam || !cam.ready) return;
       var cv2 = $('[data-calview]'); if (cv2) cam.draw(cv2);
@@ -1261,6 +1430,63 @@
       if (ring) ring.style.setProperty('--p', String(Math.round(r.progress * 100)));
       if (why && r.why && why.textContent !== r.why) why.textContent = r.why;
       if (r.done) { camMode = true; audio.chime(); startBattle(); }
+    }
+    /* Phone as a punch sensor: a phone punch carries only its timing and strength, so it lands on the punch snack due
+       nearest in time (a little slack for the trip over Wi-Fi). Which fist or which way isn't checked. */
+    function phoneJudge(t) {
+      var ps = phone.punches();
+      if (!ps.length || B.follow || (test && test.autoplay)) return;
+      var tp = t - 0.05;
+      ps.forEach(function (p) {
+        var best = null, bs = 1e9;
+        B.live.forEach(function (o) {
+          if (o.done || SP.isBody(o.move)) return;
+          var d = o.t - tp;
+          if (d > 0.5 || d < -0.35) return;
+          if (Math.abs(d) < bs) { bs = Math.abs(d); best = o; }
+        });
+        if (!best) { flatPunch(Math.random() < 0.5 ? 0 : 1, camera.localToWorld(tmpV.set(0, 0, -1.1))); return; }
+        flatPunch(best.hand === 'L' ? 0 : best.hand === 'R' ? 1 : SP.hash(String(best.ev.b)) % 2, best.obj.position);
+        scoreHit(best, null, best.dirName ? 0.8 : 1, p.power);
+      });
+    }
+    function phoneUrl(code) { return location.origin + location.pathname + '#remote/' + code; }
+    function phoneStatus(s, msg) {
+      var el = $('[data-phone-why]');
+      if (el) { el.textContent = msg || ''; el.classList.toggle('bad', s === 'error' || s === 'lost'); }
+      var go = $('[data-phone-ready]'); if (go) go.hidden = s !== 'connected';
+      if (s === 'connected') { audio.chime && audio.chime(); if (coach) coach.say('Phone connected', true); }
+      if (s === 'lost' && state === 'menu') showMenu();
+    }
+    /* The pairing panel: a 6-character code (and the link) for the phone; once it joins, punch to test it. */
+    function showPhone() {
+      if (!ctx.me) { UI.toast('Sign in to pair a phone.', 'error'); return; }
+      state = 'phone';
+      panelWrap.hidden = false;
+      var live = phone && phone.connected;
+      panelWrap.innerHTML = '<div class="pl-panel pl-phone" data-phone-panel>' +
+        '<h2>📱 Your phone as a punch sensor</h2>' +
+        '<p class="muted">Hold your phone firmly in your punching hand (a wrist strap helps) and box in front of this screen. Each punch you throw is felt by the phone and lands on the snack that is due. Ducks, leans and blocks stay on the keys or the touch pad.</p>' +
+        '<ol class="pl-phone-steps"><li>On your phone, open <b class="pl-phone-url" data-phone-url translate="no">' + esc(location.host) + '/#remote</b></li>' +
+        '<li>Type this code:</li></ol>' +
+        '<div class="pl-phone-code" data-phone-code aria-live="polite">' + (live ? '✓' : '······') + '</div>' +
+        '<p class="pl-cam-why" data-phone-why role="status" aria-live="polite">' + (live ? 'Phone connected. Throw a punch to test it.' : 'Making a pairing code…') + '</p>' +
+        '<p class="pl-note">Both devices on the same Wi-Fi works best. The code works once, for 10 minutes. Punches go straight from the phone to this screen.</p>' +
+        '<div class="pl-go"><div class="pl-go-two"><button type="button" class="ui-btn ghost" data-cam-cancel>← Back</button>' +
+        '<button type="button" class="ui-btn gold" data-flat data-phone-ready' + (live ? '' : ' hidden') + '>▶ Play with the phone</button></div>' +
+        (live ? '<button type="button" class="ui-btn ghost sm" data-phone-off>Disconnect the phone</button>' : '') + '</div></div>';
+      panelWrap.scrollTop = 0;
+      if (live) return;
+      if (phone) phone.close();
+      var mine = phone = SP.PhoneLink(function (s, msg) { if (phone === mine && alive) phoneStatus(s, msg); });
+      mine.open().then(function (code) {
+        if (phone !== mine || !alive) return;
+        var c = $('[data-phone-code]'); if (c) c.textContent = code;
+        var u = $('[data-phone-url]'); if (u) u.textContent = location.host + '/#remote/' + code;
+      }, function (e) {
+        if (phone === mine) { phone = null; }
+        phoneStatus('error', e.message || 'Couldn\'t make a pairing code.');
+      });
     }
     function stepCamPlay(dt) {
       if (!B || !B.cam || !cam) return;
@@ -1271,7 +1497,7 @@
     }
 
     on(panelWrap, 'click', function (e) {
-      var t = e.target.closest('[data-int],[data-xr],[data-flat],[data-follow],[data-cam],[data-cam-cancel],[data-next],[data-again],[data-resume],[data-restart],[data-quitbattle],[data-cd-pause],[data-cd-skip],[data-endrun],[data-copy],[data-go]');
+      var t = e.target.closest('[data-int],[data-xr],[data-flat],[data-follow],[data-cam],[data-cam-cancel],[data-tune],[data-phone],[data-phone-off],[data-next],[data-again],[data-resume],[data-restart],[data-quitbattle],[data-cd-pause],[data-cd-skip],[data-endrun],[data-copy],[data-go]');
       if (!t) return;
       if (t.hasAttribute('data-go')) return stopCountdown();   // (sp-kit.js follows the link)
       if (t.hasAttribute('data-int')) return saveQuick({ intensity: t.getAttribute('data-int') });
@@ -1280,6 +1506,15 @@
       if (t.hasAttribute('data-follow')) return startFollow();
       if (t.hasAttribute('data-cam')) return startCam(false);
       if (t.hasAttribute('data-cam-cancel')) { stopCam(); return showMenu(); }
+      if (t.hasAttribute('data-phone')) return showPhone();
+      if (t.hasAttribute('data-phone-off')) { if (phone) phone.close(); phone = null; return showMenu(); }
+      if (t.hasAttribute('data-tune')) {   // camera tuning: saved at once, used from the next punch
+        var cur = UI.store.get('sp_camtune', {}) || {}, k = t.getAttribute('data-tune'), v = t.getAttribute('data-val');
+        cur[k] = v; UI.store.set('sp_camtune', cur);
+        t.parentNode.querySelectorAll('[data-tune]').forEach(function (b) { var on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        if (cam && k === 'sens') cam.setSensitivity(v);
+        return;
+      }
       if (t.hasAttribute('data-cd-pause')) { if (cd) { cd.paused = !cd.paused; drawCountdown(); } return; }
       if (t.hasAttribute('data-cd-skip')) return runOnward();
       if (t.hasAttribute('data-endrun')) { SP.endRun(); UI.toast('Run ended. Every battle you fought is in your workout log.'); return showMenu(); }
@@ -1299,7 +1534,10 @@
       if (t.hasAttribute('data-restart')) { var wasFollow = B && B.follow, wasCam = B && B.cam; abort(); keepCam = wasCam; return wasFollow ? startFollow() : wasCam ? startCam(true) : startFlat(); }
       if (t.hasAttribute('data-quitbattle')) { abort(); return UI.go(ctx.me ? 'journey' : 'landing'); }
     });
-    on(panelWrap, 'change', function (e) { if (e.target.matches('[data-seated]')) saveQuick({ seated: e.target.checked }); });
+    on(panelWrap, 'change', function (e) {
+      if (e.target.matches('[data-seated]')) saveQuick({ seated: e.target.checked });
+      if (e.target.matches('[data-coach]')) { coach.set(e.target.checked); if (e.target.checked) coach.say('Coach is on. Let\'s go!', true); }
+    });
     on(cv, 'pointerdown', pointerDown);
     on(window, 'pointerup', pointerUp);
     on(window, 'keydown', keyDown);
@@ -1324,12 +1562,22 @@
       if (state === 'camcal') stepCamCal();
       if (mode === 'flat') stepFlat(dt); else trackGloves(dt);
       if (camMode) stepCamPlay(dt);
+      if (phone && phone.connected && state !== 'battle' && state !== 'flurry') {   // not fighting: punches only test the link
+        var tp = phone.punches();
+        if (tp.length && state === 'phone') { var w = $('[data-phone-why]'); if (w) w.textContent = '👊 Got it! ' + phone.count + ' punch' + (phone.count === 1 ? '' : 'es') + ' felt. Ready when you are.'; phone.hit(tp[0].power); }
+      }
       if (B && state === 'battle') stepBattle(dt);
       else if (B && state === 'flurry') stepFlurry(dt);
       else if ((state === 'menu' || state === 'camcal') && mode === 'flat') { camera.position.set(Math.sin(tt * 0.1) * 0.6, 1.7, 1.6); camera.lookAt(0, 1.3, -6); }
       if (mode !== 'flat') { waitForHead(); vrOrbs(); }
       world.update(dt, tt);
-      stepParts(dt); stepPopups(dt);
+      var fxs = 1;
+      if (slowmo > 0) { slowmo = Math.max(0, slowmo - dt); fxs = 0.25 + 0.75 * Math.pow(1 - slowmo / 0.75, 2); }
+      if (fovKick > 0 && mode === 'flat') {
+        fovKick = Math.max(0, fovKick - dt * 2.2);
+        camera.fov = baseFov - 7 * Math.sin(fovKick * Math.PI) * fovKick; camera.updateProjectionMatrix();
+      }
+      stepParts(dt * fxs); stepPopups(dt * fxs);
       if (B && (state === 'battle' || state === 'flurry')) {
         setText('[data-score]', B.score.toLocaleString());
         setText('[data-combo]', B.combo > 2 ? B.combo + ' combo ×' + B.mult : '');
@@ -1340,6 +1588,7 @@
       impact.intensity = impactI;
       if (post && mode === 'flat' && !renderer.xr.isPresenting) post.render(scene, camera);
       else renderer.render(scene, camera);
+      if (hl && (state === 'battle' || state === 'flurry')) hl.tick(nowMs);
       adapt(dt);
     }
 
@@ -1363,6 +1612,7 @@
     });
     window.SP_GAME = { state: function () { return state; }, battle: function () { return B; }, mode: function () { return mode; },
       cam: function () { return cam; }, gfx: function () { return tier; }, playMode: function () { return playMode; },
+      phone: function () { return phone; }, highlight: function () { return hl; }, coach: function () { return coach; },
       // preview the in-headset cards on a flat screen (tests and design checks)
       vrPreview: function (what) { panelWrap.hidden = true; state = 'preview'; stepFlat(0); if (what === 'story') vrStory('arrive-meadow', function () {}); else vrStartCard(); } };
     return {
@@ -1372,13 +1622,15 @@
         listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
         try { if (session) session.end(); } catch (e) {}
         if (cam) { cam.stop(); cam = null; }
+        if (phone) { phone.close(); phone = null; }
         if (post) post.dispose();
         if (mirror) mirror.dispose();
         if (world) world.dispose();
         if (renderer) { renderer.setAnimationLoop(null); renderer.dispose(); }
         audio.close();
         stopMenuMusic();
-        clearTimeout(calloutT); clearTimeout(flashT); clearTimeout(cueT); stopCountdown();
+        clearTimeout(calloutT); clearTimeout(flashT); clearTimeout(cueT); clearTimeout(speedT); stopCountdown(); coach.stop();
+        if (hl) { hl.dispose(); hl = null; }
       }
     };
   });

@@ -13,16 +13,18 @@ class Battle(BattleTemplate):
 
     def __init__(self, **properties):
         self._args = []
+        self._screen = "play"
         self.ctl = NULL
         super().__init__(**properties)
 
-    def mount(self, args):
+    def mount(self, args, screen="play"):
         self._args = [str(a) for a in (args or [])]
+        self._screen = screen  # 'play' (sp-play.js) or 'remote', the phone sensor (sp-phone.js)
 
     @handle("", "show")
     def form_show(self, **event_args):
         self.destroy()
-        self.ctl = window.UI.mountScreen("play", self.dom_nodes["host"], window.JSON.parse(window.JSON.stringify(self._args)))
+        self.ctl = window.UI.mountScreen(self._screen, self.dom_nodes["host"], window.JSON.parse(window.JSON.stringify(self._args)))
 
     @handle("", "hide")
     def form_hide(self, **event_args):

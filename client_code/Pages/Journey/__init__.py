@@ -88,6 +88,27 @@ class Journey(JourneyTemplate):
         self.scenes_panel.items = [{"title": c["scenes"][k]["title"], "lines": sp.scene_lines(g, k)} for k in seen]
         self.no_scenes.visible = not seen
         self._draw_run()
+        self._draw_daily(p.get("daily"))
+
+    def _draw_daily(self, d):
+        """The Daily Gauntlet card: today's battle (the same for everyone), your streak and the last 14 days."""
+        self.daily_card.visible = bool(d)
+        if not d:
+            return
+        where = "%s %s, territory %d" % (d["emoji"], d["land_name"], d["n"])
+        if d["done"]:
+            self.daily_text.text = "Done for today: %s. Replay it to beat your score%s; a new one opens at midnight UTC." % (
+                where, " (%s)" % sp.number(d["best"]) if d.get("best") else "")
+            self.daily_go_text.text = "↻ Replay today's gauntlet"
+        else:
+            self.daily_text.text = ("Today: %s. One battle a day, the same for every player, open whatever your progress. "
+                                    "Clear it for bonus sprouts; keep a streak for more." % where)
+            self.daily_go_text.text = "⚡ Fight today's gauntlet"
+        s = int(d.get("streak") or 0)
+        self.daily_streak.text = "🔥 %d-day streak" % s if s else "No streak yet"
+        self.days_panel.items = d["cal"]
+        self.daily_cal_note.text = "Last 14 days · %s in all" % state.plural(int(d.get("total") or 0), "gauntlet", "gauntlets")
+        state.set_attr(self.daily_go, "href", router.href("play", "daily"))
 
     def _draw_run(self):
         """The Workout run card: carry on with the run in progress, or start a new one (Dialogs/RunPicker)."""

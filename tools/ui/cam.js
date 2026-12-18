@@ -42,6 +42,11 @@
     $('[data-cam]').click();
     await until(() => $('[data-camcal]') && window.SP_GAME.cam() && window.SP_GAME.cam().ready, 'the get-in-position panel');
     log.push('ok   get-in-position panel open, fake camera ready');
+    // camera tuning: sensitivity + delay, kept in this browser
+    $('[data-tune="sens"][data-val="easy"]').click(); $('[data-tune="lag"][data-val="some"]').click();
+    const tu = UI.store.get('sp_camtune', {});
+    if (tu.sens !== 'easy' || tu.lag !== 'some') bad.push('tuning not saved: ' + JSON.stringify(tu)); else log.push('ok   camera tuning saved (easy, some delay)');
+    $('[data-tune="sens"][data-val="normal"]').click(); $('[data-tune="lag"][data-val="none"]').click();
     // stand still ~1.5 s of feed time; the page loop calls calibrate() every frame
     for (let i = 0; i < 60; i++) { feed({}, 33); await sleep(30); }
     await until(() => window.SP_GAME.state() === 'battle', 'calibration to start the battle', 8000);
@@ -65,6 +70,13 @@
     [0.6, 0.6, 0.55, 0.47, 0.38, 0.3, 0.27, 0.27, 0.3, 0.4, 0.5, 0.55, 0.55].forEach((y) => feed({ rw: { x: 0.46, y: y } }, 33));
     const up = cam.punches();
     if (!up.length || up[0].hand !== 'R' || up[0].dir !== 'up') bad.push('uppercut reported as ' + JSON.stringify(up)); else log.push('ok   right uppercut reported (dir up)');
+    if (!(ps[0] && ps[0].speed > 1)) bad.push('punches carry no speed'); else log.push('ok   jab speed ' + (ps[0].speed * 3.6).toFixed(0) + ' km/h');
+    // the speed meter: a jab the battle itself picks up shows km/h on the HUD
+    [0.15, 0.3, 0.5, 0.62, 0.64, 0.6, 0.45, 0.3, 0.2, 0.15, 0.15, 0.15].forEach((e) => feed({ lext: e }, 33));
+    await until(() => $('[data-speed]') && !$('[data-speed]').hidden && window.SP_GAME.battle().fastest > 0, 'the speed meter', 3000);
+    log.push('ok   speed meter shows ' + $('[data-speed-n]').textContent + ' km/h');
+    if (!window.SP_GAME.highlight()) log.push('note highlight recorder not available in this browser');
+    else log.push('ok   highlight recorder running');
     // let the robot finish this battle in camera mode (keeps feeding a standing pose so it doesn't pause)
     window.SP_TEST.autoplay = true; window.SP_TEST.speed = 10;
     window.SP_GAME.battle().tscale = 10;
@@ -72,6 +84,13 @@
     while (Date.now() < end && !/result/.test(String(window.SP_GAME.state()))) { feed({}); await sleep(50); }
     if (!/result/.test(String(window.SP_GAME.state()))) bad.push('camera battle never finished (' + window.SP_GAME.state() + ')');
     else log.push('ok   camera-mode battle finished (' + window.SP_GAME.state() + ')');
+    await until(() => $('[data-results]'), 'the results panel', 15000);
+    if (!$('[data-speedres]')) bad.push('no fastest-punch summary in the results'); else log.push('ok   results: ' + $('[data-speedres] b').textContent);
+    if (!UI.store.get('sp_fastest', null)) bad.push('fastest punch record not kept');
+    if (window.SP_GAME.highlight()) {
+      await until(() => $('[data-highlight] video, [data-highlight] p:not(:first-child), [data-highlight] p.muted:not(:only-child)') || !/Making/.test($('[data-highlight]').textContent), 'the highlight', 20000);
+      log.push('ok   highlight: ' + ($('[data-highlight] video') ? 'clip ready (' + $('[data-highlight] b').textContent + ')' : $('[data-highlight]').textContent.trim()));
+    }
     // back to the menu turns the camera off
     const again = $('[data-again]'); if (again) again.click();
     await sleep(400);
