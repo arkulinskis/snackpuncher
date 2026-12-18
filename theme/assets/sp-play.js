@@ -1,5 +1,8 @@
-/* sp-play.js: the battle screen (#play/...): three.js + WebXR + flat-screen controls + results + in-VR cards.
-   Moved unchanged from web/pages/play.html; Components/Battle mounts it through UI.mountScreen('play', ...). */
+/* sp-play.js: the battle screen (#play/...): three.js + WebXR + flat-screen controls + camera mode + results + in-VR cards.
+   Components/Battle mounts it through UI.mountScreen('play', ...).
+   2026-12-18: graphics tiers (quality(): 'high' = bloom, light shafts, wet-path mirror, soft 2048 shadows, sky reflections;
+   'med' = shadows + sky reflections; the headset = 'med' without prop shadows) and camera mode (sp-cam.js: the webcam
+   tracks your fists, head and guard; playMode 'cam'). */
 (function () {
   'use strict';
   var esc = UI.esc;
@@ -13,6 +16,14 @@
     hammer: function (s) { return [s * 0.2, 0.1]; },
     lunge: function (s) { return [s * 0.78, -0.72]; }
   };
+  /* Graphics tier: 'high' on computers, 'med' on phones; SP_TEST.gfx or UI.store 'gfx' can pin one. A 'high' screen
+     that can't keep up drops to 'med' by itself (adapt() in the loop). */
+  function quality() {
+    var q = (window.SP_TEST && window.SP_TEST.gfx) || UI.store.get('gfx', 'auto');
+    if (q === 'high' || q === 'med') return q;
+    var phone = Math.min(screen.width || 0, screen.height || 0) < 600 || /Mobi|Android/i.test(navigator.userAgent || '');
+    return phone ? 'med' : 'high';
+  }
   function dirOf(move, s) { return move === 'uppercut' ? 'up' : move === 'hammer' ? 'down' : move === 'hook' ? (s < 0 ? 'right' : 'left') : null; }
   var DIRV = { up: [0, 1, 0], down: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
 
@@ -26,6 +37,8 @@
       '<div class="pl-hud-c"><div class="pl-bar gold"><i data-prog></i></div><div class="pl-tname" data-tname></div></div>' +
       '<div class="pl-hud-r"><span>Vigor</span><div class="pl-bar red"><i data-vigor></i></div><div data-rage hidden><span>🌶️ Rage</span><div class="pl-bar gold"><i data-ragebar></i></div></div></div></div>' +
       '<div class="pl-callout" data-callout></div><div class="pl-cue" data-cue aria-live="polite"></div>' +
+      '<canvas class="pl-pip" data-pip width="240" height="180" hidden aria-hidden="true"></canvas>' +
+      '<div class="pl-lost" data-lost role="status" hidden>📷 Can\'t see you. Step back into the picture.</div>' +
       '<div class="pl-pad" data-pad hidden><div><button data-key="left" aria-label="Lean left"><b>⟵</b>Lean</button><button data-key="duck" aria-label="Duck"><b>⤓</b>Duck</button></div>' +
       '<div><button data-key="rage" data-ragebtn hidden aria-label="Spice rage"><b>🌶️</b>Rage</button><button data-key="block" aria-label="Block"><b>🛡️</b>Block</button><button data-key="right" aria-label="Lean right"><b>⟶</b>Lean</button></div></div>' +
       '<div class="pl-wrap" data-panelwrap><div class="pl-loading">Opening the gates…</div></div></div>';
@@ -40,8 +53,10 @@
     var test = window.SP_TEST || null;
     var tmpV = null, tmpV2 = null, headV = null;
     var sessionStart = Date.now();
-    var playMode = 'flat';            // how the last battle was played on this screen: 'flat' or 'follow' (a run keeps it)
+    var playMode = 'flat';            // how the last battle was played on this screen: 'flat', 'follow' or 'cam' (a run keeps it)
     var cd = null, cdT = null, cueT = null;   // the run's "Breathe" countdown; the follow-along callout timer
+    var tier = quality(), post = null, mirror = null, impact = null, impactI = 0, perf = { n: 0, sum: 0, locked: !!(window.SP_TEST && window.SP_TEST.gfx) };
+    var cam = null, camMode = false, keepCam = false, pipTick = 0;   // camera mode (sp-cam.js)
     var listeners = [];
     function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push([target, ev, fn, opt]); }
 
@@ -64,8 +79,17 @@
     /* ---------------------------------------------------------------- 3D setup */
     function init3D() {
       renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'high' ? 2 : 1.5));
       renderer.outputColorSpace = T.SRGBColorSpace;
+      // ACES film curve, then a little of the colour it washes out back (the storybook palette stays bright)
+      if (!SP.toneReady) {
+        T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
+          'vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color ); float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); return clamp( mix( vec3( l ), c, 1.22 ), 0.0, 1.0 ); }');
+        SP.toneReady = true;
+      }
+      renderer.toneMapping = T.CustomToneMapping;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = tier === 'high' ? T.PCFSoftShadowMap : T.PCFShadowMap;
       renderer.xr.enabled = true;
       renderer.xr.setReferenceSpaceType('local-floor');
       try { renderer.xr.setFoveation(0.6); } catch (e) {}
@@ -74,6 +98,8 @@
       scene.add(camera);
       kit = SP.Kit(T);
       tmpV = new T.Vector3(); tmpV2 = new T.Vector3(); headV = new T.Vector3();
+      impact = new T.PointLight('#ffcf6a', 0, 3.5, 2); scene.add(impact);   // a warm flash where a punch lands
+      if (tier === 'high') { try { post = SP.Post(T, renderer); } catch (e) { console.error('Post effects are off:', e); post = null; } }
       buildLand(info.land);
       // flat-screen gloves ride on the camera
       var sk = skinColor();
@@ -82,7 +108,7 @@
         var rest = new T.Vector3(i ? 0.26 : -0.26, -0.3, -0.72);
         g.position.copy(rest); g.rotation.set(-0.25, i ? -0.15 : 0.15, 0); g.scale.setScalar(0.85);
         camera.add(g);
-        flatGloves.push({ hand: h, mesh: g, rest: rest, anim: 0, target: new T.Vector3(), pos: new T.Vector3(), tracked: true, speed: 0 });
+        flatGloves.push({ hand: h, mesh: g, rest: rest, track: rest.clone(), anim: 0, target: new T.Vector3(), pos: new T.Vector3(), tracked: true, speed: 0 });
       });
       parts = makeParts();
       resize();
@@ -94,16 +120,44 @@
       return sk ? sk.color : '#d23a2a';
     }
     function buildLand(L) {
-      if (world) { scene.remove(world.group); }
+      if (mirror) { mirror.dispose(); mirror = null; }
+      if (world) { scene.remove(world.group); world.dispose(); }
       land = L;
-      world = SP.World(T, kit, L);
+      world = SP.World(T, kit, L, { renderer: renderer, tier: tier });
       scene.add(world.group);
+      scene.environment = world.env;
+      renderer.toneMappingExposure = world.look.exp;
+      if (tier === 'high') { try { mirror = SP.Mirror(T, renderer, world.path, world.refl, world.look.wet); } catch (e) { console.error('Path reflections are off:', e); } }
+      if (post) post.setLook(world.look, world.sunDir);
+      if (renderer.xr.isPresenting) headsetLight(true);
       applyMode();
+    }
+    /* In the headset: smaller shadow map and no prop shadows (two eyes at 72-90 fps); back on afterwards. */
+    function headsetLight(on) {
+      var sun = world.sun, n = on || tier !== 'high' ? 1024 : 2048;
+      if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      world.group.children.forEach(function (c) { if (c.isInstancedMesh && c.userData.shadow == null) c.userData.shadow = c.castShadow; if (c.isInstancedMesh) c.castShadow = on ? false : c.userData.shadow; });
+    }
+    /* A screen that can't keep up (under ~36 fps for 3 s while playing) drops from 'high' to 'med' once. */
+    function adapt(dt) {
+      if (tier !== 'high' || perf.locked || mode !== 'flat' || !(state === 'battle' || state === 'menu')) return;
+      perf.n++; perf.sum += dt;
+      if (perf.sum < 3) return;
+      var slow = perf.sum / perf.n > 1 / 36;
+      perf.n = 0; perf.sum = 0;
+      if (!slow) return;
+      tier = 'med'; perf.locked = true;
+      if (post) { post.dispose(); post = null; }
+      if (mirror) { mirror.dispose(); mirror = null; }
+      renderer.shadowMap.type = T.PCFShadowMap;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      headsetLight(false); resize();
+      console.info('Snackpuncher: lighter graphics for a smoother game.');
     }
     function applyMode() {
       var ar = mode === 'ar';
       world.setAR(ar);
-      scene.fog = ar ? null : new T.Fog(land.fog, 28, 150);
+      scene.fog = ar ? null : new T.FogExp2(land.fog, world.look.fog);
       renderer.setClearColor(0x000000, ar ? 0 : 1);
       scene.background = ar ? null : new T.Color(land.fog);
     }
@@ -166,7 +220,7 @@
       return labelTex[k];
     }
     function popup(text, pos, color, size) {
-      var sp = new T.Sprite(new T.SpriteMaterial({ map: label(text, color), transparent: true, depthTest: false }));
+      var sp = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label(text, color), transparent: true, depthTest: false }));
       sp.renderOrder = 10;
       var s = size || 0.42; sp.scale.set(s, s * 0.31, 1);
       sp.position.copy(pos); sp.position.y += 0.12;
@@ -196,7 +250,7 @@
       var c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * hM / wM);
       draw(c.getContext('2d'), c.width, c.height);
       var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
-      var m = new T.Mesh(new T.PlaneGeometry(wM, hM), new T.MeshBasicMaterial({ map: tex, transparent: true, fog: false }));
+      var m = new T.Mesh(new T.PlaneGeometry(wM, hM), new T.MeshBasicMaterial({ map: tex, transparent: true, fog: false, toneMapped: false }));
       m.userData.redraw = function (d) { d(c.getContext('2d'), c.width, c.height); tex.needsUpdate = true; };
       return m;
     }
@@ -301,7 +355,8 @@
         paused: false, ended: false, beatShown: -1,
         // follow-along: the snacks play themselves on the beat (the test robot, at real speed, music on) and big
         // callouts tell you what to shadowbox; run: this battle is a step of a workout run (SP.runStep)
-        follow: !!follow, run: ctx.me ? SP.runStep(tid) : null
+        follow: !!follow, run: ctx.me ? SP.runStep(tid) : null,
+        cam: camMode && !follow
       };
       var lastB = chart.events.length ? chart.events[chart.events.length - 1].b : chart.beats;
       B.endB = lastB;
@@ -318,12 +373,14 @@
       vrClear(); vrTip(null); stopCountdown();
       panelWrap.hidden = true;
       newBattle(follow && mode === 'flat');
+      if (cam) cam.punches();   // forget swings thrown while reading the menu
       if (mode === 'flat') cal = { x: 0, z: 0, h: 1.6 };   // in VR, cal was measured while you read the start card
       else vrHud();
       $('[data-hud]').hidden = false;
-      $('[data-tname]').textContent = info.t.name + (B.follow ? ' · follow along' : '') + (B.run ? ' · run ' + (B.run.i + 1) + '/' + B.run.n : '');
+      $('[data-tname]').textContent = info.t.name + (B.follow ? ' · follow along' : B.cam ? ' · camera' : '') + (B.run ? ' · run ' + (B.run.i + 1) + '/' + B.run.n : '');
       $('[data-rage]').hidden = !B.hasRage;
-      $('[data-pad]').hidden = mode !== 'flat' || B.follow;
+      $('[data-pad]').hidden = mode !== 'flat' || B.follow || B.cam;
+      $('[data-pip]').hidden = !B.cam;
       $('[data-ragebtn]').hidden = !B.hasRage;
       if (info.t.boss) spawnBoss();
       B.t0 = now() + 0.6;
@@ -369,15 +426,15 @@
         o.x = cal.x; o.y = cal.h - 0.06; o.arrZ = cal.z - 0.1;
         kit.add(g, kit.G.cyl(0.075, 0.075, 3.2, 10), '#d9a35c', null, [0, 0, Math.PI / 2]);
         for (var i = -3; i <= 3; i++) kit.add(g, kit.G.cyl(0.078, 0.078, 0.05, 10), '#a8743a', [i * 0.42, 0, 0], [0, 0, Math.PI / 2]);
-        var sp = new T.Sprite(new T.SpriteMaterial({ map: label('DUCK', '#ffd36a'), transparent: true })); sp.scale.set(0.6, 0.19, 1); sp.position.y = 0.28; g.add(sp);
+        var sp = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label('DUCK', '#ffd36a'), transparent: true })); sp.scale.set(0.6, 0.19, 1); sp.position.y = 0.28; g.add(sp);
       } else if (ev.move === 'lean') {
         o.side = s; o.x = cal.x + s * 0.08; o.y = cal.h - 0.04; o.arrZ = cal.z - 0.1;
         kit.add(g, kit.G.sph(0.16, 14, 10), land.key === 'storm' ? '#7a3b1e' : '#d23a2a', null, null, [1, 1, 1.3], { emissive: '#3a0a00', emissiveIntensity: 0.3 });
-        var sp2 = new T.Sprite(new T.SpriteMaterial({ map: label(s > 0 ? '⟵ LEAN' : 'LEAN ⟶', '#ffffff'), transparent: true })); sp2.scale.set(0.6, 0.19, 1); sp2.position.y = 0.3; g.add(sp2);
+        var sp2 = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label(s > 0 ? '⟵ LEAN' : 'LEAN ⟶', '#ffffff'), transparent: true })); sp2.scale.set(0.6, 0.19, 1); sp2.position.y = 0.3; g.add(sp2);
       } else if (ev.move === 'block') {
         o.x = cal.x; o.y = cal.h - 0.1; o.arrZ = cal.z - 0.35;
         kit.add(g, kit.G.ico(0.22, 1), '#b8322a', null, null, null, { emissive: '#5a0a00', emissiveIntensity: 0.4 });
-        var sp3 = new T.Sprite(new T.SpriteMaterial({ map: label('BLOCK', '#ffd36a'), transparent: true })); sp3.scale.set(0.6, 0.19, 1); sp3.position.y = 0.36; g.add(sp3);
+        var sp3 = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label('BLOCK', '#ffd36a'), transparent: true })); sp3.scale.set(0.6, 0.19, 1); sp3.position.y = 0.36; g.add(sp3);
       }
       o.obj = g;
       g.position.set(o.x, o.y, o.arrZ - (o.t - now()) * B.speed);
@@ -399,6 +456,7 @@
       if (B.hasRage && !B.rageOn) B.rage = Math.min(1, B.rage + 1 / 30);
       var p = o.obj.position;
       burst(p, o.food ? colorsOf(o.food) : ['#ffd36a'], 18);
+      if (impact) { impact.position.copy(p); impact.color.set(weak ? '#fff3dc' : '#ffcf6a'); impactI = weak ? 3 : 5 + power * 6; }
       popup(weak ? (wrongHand ? 'WRONG FIST' : 'WEAK') : power > 0.65 ? 'SMASH!' : 'HIT', p, weak ? '#fffaf0' : power > 0.65 ? '#ffd36a' : '#b6e07a', weak ? 0.36 : 0.44);
       audio.hit(power, weak);
       if (glove) buzz(glove, weak ? 0.3 : 0.5 + power * 0.5, 45);
@@ -413,7 +471,7 @@
       B.vigor = Math.min(B.maxVigor, B.vigor + 1.5);
       var p = headPos().clone(); p.z -= 0.6; p.y += 0.1;
       popup(o.move === 'duck' ? 'NICE DUCK' : o.move === 'lean' ? 'NICE LEAN' : 'BLOCKED!', p, '#b6e07a', 0.4);
-      if (o.move === 'block') { burst(o.obj.position, ['#d23a2a', '#ff7a5a', '#ffd36a'], 22); audio.hit(0.8, false); gloves.forEach(function (g) { buzz(g, 0.7, 60); }); }
+      if (o.move === 'block') { burst(o.obj.position, ['#d23a2a', '#ff7a5a', '#ffd36a'], 22); if (impact) { impact.position.copy(o.obj.position); impactI = 8; } audio.hit(0.8, false); gloves.forEach(function (g) { buzz(g, 0.7, 60); }); }
       else audio.whoosh();
     }
     function miss(o) {
@@ -500,11 +558,41 @@
         // spice rage: both fists above your head
         if (B.hasRage && B.rage >= 1 && !B.rageOn && gloves.length === 2 && gloves.every(function (g) { return g.tracked && g.pos.y > head.y + 0.05; })) rage();
       }
+      if (B.cam && cam) camJudge(t);
       if (B.rageOn && t > B.rageUntil) { B.rageOn = false; B.rage = 0; }
       // the end
       B.progress = Math.min(1, Math.max(0, (t - B.t0) / (B.endB * B.spb + 1)));
       if (B.boss) { var bo = B.boss.obj; bo.rotation.y = Math.sin(t * 0.8) * 0.3; if (B.boss.shake > 0) { B.boss.shake -= dt; bo.position.x = cal.x + Math.sin(t * 60) * 0.15; } else bo.position.x = cal.x; if (B.bossDown) { bo.scale.multiplyScalar(Math.max(0.9, 1 - dt * 1.5)); bo.rotation.z += dt * 3; } }
       if (B.idx >= ev.length && !B.live.some(function (o) { return !o.done; }) && t > B.t0 + B.endB * B.spb + 0.8) endBattle();
+    }
+    /* Camera mode: each punch the tracker saw (sp-cam.js punches()) lands on the snack nearest its fist, in time and
+       in place (metres from your neutral head, like the snacks' POS), with some slack for the camera's delay.
+       Straight punches suit jabs and lunges; uppercuts, hammer fists and hooks want the swing in the arrow's direction. */
+    function camJudge(t) {
+      var ps = cam.punches();
+      if (B.follow || (test && test.autoplay)) return;
+      ps.forEach(function (p) {
+        var gi = p.hand === 'L' ? 0 : 1, best = null, bestS = 1e9;
+        B.live.forEach(function (o) {
+          if (o.done || SP.isBody(o.move)) return;
+          var dtm = o.t - t;
+          if (dtm > 0.55 || dtm < -0.38) return;
+          var d = Math.hypot(p.x - (o.x - cal.x), p.y - (o.y - cal.h));
+          if (d > 0.45) return;
+          var sc = Math.abs(dtm) * 1.2 + d + (o.hand !== 'A' && o.hand !== p.hand ? 0.25 : 0);
+          if (sc < bestS) { bestS = sc; best = o; }
+        });
+        if (!best) {   // a swing at nothing: the glove still moves
+          flatPunch(gi, camera.localToWorld(tmpV.set(p.x * 0.9, p.y * 0.9, -1.1)));
+          return;
+        }
+        var q;
+        if (best.dirName) { var dv = DIRV[best.dirName], sp = Math.hypot(p.vx, p.vy) || 1; q = p.dir ? Math.max(0, (p.vx * dv[0] + p.vy * dv[1]) / sp) : 0.15; }
+        else q = p.dir === null ? 1 : 0.8;
+        flatPunch(gi, best.obj.position);
+        scoreHit(best, { hand: p.hand }, q, p.power);
+      });
+      if (B.hasRage && B.rage >= 1 && !B.rageOn && cam.fistsUp()) rage();
     }
     function guarding(head) {
       var gs = mode === 'flat' ? flatGloves : gloves;
@@ -556,6 +644,7 @@
       B.live.forEach(function (o) { if (!o.done) { o.done = true; } scene.remove(o.obj); });
       B.live = [];
       $('[data-pad]').hidden = true; clearTimeout(cueT); $('[data-cue]').textContent = '';
+      $('[data-lost]').hidden = true;
       var acc = (B.hits + 0.5 * B.weak) / Math.max(1, B.total);
       var villager = info.t.villager && content.villagers[info.t.villager];
       if (!B.failed && acc >= 0.5 && !info.t.boss && (villager || info.training)) return startFlurry(villager);
@@ -593,6 +682,7 @@
           else if (d > 0.46) g.inCage = false;
         });
       }
+      if (B.cam && cam) cam.punches().forEach(function (p) { flatPunch(p.hand === 'L' ? 0 : 1, c.obj.position); flurryHit({ hand: p.hand }); });
       // the test robot (and follow-along) punches 4 times a second of game time, catching up when frames are slow
       if ((test && test.autoplay) || B.follow) {
         if (t > c.nextAuto) flatPunch(B.flurry % 2, c.obj.position);
@@ -629,7 +719,7 @@
     function finish() {
       if (!alive) return;
       state = 'saving';
-      $('[data-hud]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
+      $('[data-hud]').hidden = true; $('[data-pip]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
       if (B.boss) { scene.remove(B.boss.obj); }
       var st = stats();
       var out = UI.apiQuiet('finish_battle', tid, st).then(function (r) {
@@ -714,8 +804,9 @@
       var next = SP.next(tid);
       if (!next || !alive) return;
       var how = playMode;
+      keepCam = how === 'cam';
       goTerritory(next);
-      if (how === 'follow') startFollow(); else startFlat();
+      if (how === 'follow') startFollow(); else if (how === 'cam') startCam(true); else startFlat();
     }
     function showResults(r, st) {
       state = 'results';
@@ -903,8 +994,9 @@
         if (!alive) { s.end(); return; }
         session = s;
         setupXRGloves();
+        if (cam) stopCam();
         renderer.xr.setSession(s).then(function () {
-          mode = kind; applyMode();
+          mode = kind; applyMode(); headsetLight(true);
           flatGloves.forEach(function (g) { g.mesh.visible = false; });
           panelWrap.hidden = false;
           panelWrap.innerHTML = '<div class="pl-vrnote">You\'re in the headset. Take it off or press the menu button to come back.</div>';
@@ -922,7 +1014,7 @@
     function onXREnd() {
       session = null; vr.waitHead = 0;
       if (!alive) return;
-      mode = 'flat'; applyMode(); vrClear(); vrTip(null);
+      mode = 'flat'; applyMode(); headsetLight(false); vrClear(); vrTip(null);
       if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
       flatGloves.forEach(function (g) { g.mesh.visible = true; });
       resize();
@@ -938,6 +1030,7 @@
       if (B.cage) scene.remove(B.cage.obj);
       B = null; state = 'menu';
       $('[data-hud]').hidden = true; $('[data-pad]').hidden = true; $('[data-callout]').innerHTML = ''; $('[data-cue]').textContent = '';
+      $('[data-pip]').hidden = true; $('[data-lost]').hidden = true;
     }
 
     /* ---------------------------------------------------------------- flat-screen play */
@@ -949,15 +1042,30 @@
     }
     function stepFlat(dt) {
       var k = test && test.autoplay ? 1 : 1 - Math.exp(-dt * 14);   // the test robot moves instantly
-      body.duck += ((keys.duck ? 1 : 0) - body.duck) * k;
-      body.lean += (((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) - body.lean) * k;
-      body.block += ((keys.block ? 1 : 0) - body.block) * k;
+      var tracking = camMode && cam && cam.calibrated() && !(test && test.autoplay) && (state === 'battle' || state === 'flurry' || state === 'paused');
+      if (tracking) {   // your real head and fists: a duck of 30 cm moves the view down 30 cm
+        var bd = cam.body(), kc = 1 - Math.exp(-dt * 22);
+        body.duck += (Math.max(0, Math.min(1.2, bd.duck / 0.5)) - body.duck) * kc;
+        body.lean += (Math.max(-1.3, Math.min(1.3, bd.lean / 0.42)) - body.lean) * kc;
+        body.block += ((cam.guard() ? 1 : 0) - body.block) * kc;
+        flatGloves.forEach(function (g) {
+          var h = cam.hands[g.hand];
+          if (!h || !h.has) { g.track.lerp(g.rest, kc * 0.3); return; }
+          var rx = Math.max(-0.7, Math.min(0.7, h.x - bd.lean)), ry = Math.max(-0.65, Math.min(0.35, h.y + bd.duck));
+          g.track.lerp(tmpV.set(rx * 0.9, ry * 0.9 - 0.02, -0.6 - h.ext * 0.3), kc);
+        });
+      } else {
+        body.duck += ((keys.duck ? 1 : 0) - body.duck) * k;
+        body.lean += (((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) - body.lean) * k;
+        body.block += ((keys.block ? 1 : 0) - body.block) * k;
+        flatGloves.forEach(function (g) { g.track.copy(g.rest); });
+      }
       var bx = cal.x + body.lean * 0.42, by = 1.6 - body.duck * 0.5;
       camera.position.set(bx, by, 1.25);
       camera.lookAt(bx, by - 0.32, -3);
       flatGloves.forEach(function (g, i) {
         var guard = tmpV.set(i ? 0.08 : -0.08, -0.06, -0.34);
-        var pos = tmpV2.copy(g.rest).lerp(guard, body.block);
+        var pos = tmpV2.copy(g.track).lerp(guard, body.block);
         if (g.anim > 0) { g.anim -= dt; var a = Math.sin(Math.max(0, g.anim) / 0.2 * Math.PI); pos.lerp(g.target, a); }
         g.mesh.position.copy(pos);
         g.mesh.getWorldPosition(g.pos);
@@ -1032,6 +1140,8 @@
     /* ---------------------------------------------------------------- the pre-battle panel */
     function showMenu(note) {
       state = 'menu';
+      if (cam && !keepCam) stopCam();
+      keepCam = false;
       menuMusic();
       $('[data-hud]').hidden = true; $('[data-pad]').hidden = true;
       panelWrap.hidden = false;
@@ -1079,10 +1189,11 @@
         '<div class="pl-go">' +
         (xr.vr ? '<button class="ui-btn gold lg" data-xr="vr">🥽 Enter VR</button>' : '') +
         (xr.ar ? '<button class="ui-btn lg" data-xr="ar">🏠 VR with passthrough <small>(see your room)</small></button>' : '') +
+        '<button class="ui-btn ' + (xr.vr ? '' : 'gold') + ' lg" data-cam title="Your webcam watches your fists, ducks, leans and guard">📷 Box with your camera <small>(no headset)</small></button>' +
         '<div class="pl-go-two"><button class="ui-btn ' + (xr.vr ? '' : 'primary') + ' lg" data-flat>🖥️ Play on this screen</button>' +
-        '<button class="ui-btn lg" data-follow title="The snacks punch themselves to the music; big callouts tell you what to throw, and you shadowbox">🧍 Follow along <small>(no headset)</small></button></div></div>' +
+          '<button class="ui-btn lg" data-follow title="The snacks punch themselves to the music; big callouts tell you what to throw, and you shadowbox">🧍 Follow along</button></div></div>' +
         '<p class="pl-note">' + (xr.vr ? '🛡️ Clear about 2 × 2 m around you, tighten the wrist straps, and keep water nearby.'
-          : 'On this screen: click or tap the snacks; drag up, down or sideways for uppercuts, hammer fists and hooks; ←/→ lean, ↓ duck, space blocks. <b>Follow along</b>: stand back from the TV and shadowbox the callouts. It counts as a workout, not a win.') + '</p>' +
+          : '<b>Camera</b>: stand about 2 m back and really punch, duck and lean; the picture never leaves your device. <b>On this screen</b>: click or tap the snacks; drag up, down or sideways for uppercuts, hammer fists and hooks; ←/→ lean, ↓ duck, space blocks. <b>Follow along</b>: shadowbox the callouts. It counts as a workout, not a win.') + '</p>' +
         handoff + '</div>';
       panelWrap.scrollTop = 0;
     }
@@ -1098,23 +1209,77 @@
     }
     function startFlat() {
       audio.init(); audio.volumes(settings().music, settings().sfx);
+      if (cam) stopCam();
       mode = 'flat'; applyMode(); playMode = 'flat';
       startBattle();
     }
     function startFollow() {   // follow-along: no headset, shadowbox in front of the screen
       audio.init(); audio.volumes(settings().music, settings().sfx);
+      if (cam) stopCam();
       mode = 'flat'; applyMode(); playMode = 'follow';
       startBattle(true);
     }
 
+    /* ---------------------------------------------------------------- camera mode (sp-cam.js) */
+    function stopCam() { if (cam) cam.stop(); cam = null; camMode = false; $('[data-pip]').hidden = true; $('[data-lost]').hidden = true; }
+    // quick = straight into the battle when the camera is already on and knows you (a run's next battle, Start over)
+    function startCam(quick) {
+      audio.init(); audio.volumes(settings().music, settings().sfx);
+      mode = 'flat'; applyMode(); playMode = 'cam';
+      if (quick && cam && cam.ready && cam.calibrated()) { camMode = true; return startBattle(); }
+      state = 'camcal';
+      panelWrap.hidden = false;
+      panelWrap.innerHTML = '<div class="pl-panel pl-camcal" data-camcal>' +
+        '<h2>Box with your camera</h2><p class="pl-land">' + esc(info.t.name) + '</p>' +
+        '<div class="pl-cam-view"><canvas data-calview width="480" height="360" aria-label="Your camera picture with the tracked body"></canvas>' +
+        '<div class="pl-cam-ring" data-calring style="--p:0"></div></div>' +
+        '<p class="pl-cam-why" data-calwhy aria-live="polite">Opening your camera and the body tracker…</p>' +
+        '<ul class="pl-cam-tips"><li>Stand about 2 m back: head, shoulders and both hands in the picture. Light in front of you, not behind.</li>' +
+        '<li><b>Jab</b> straight at the screen. <b>Uppercut</b>, <b>hammer fist</b> and <b>hook</b>: swing the way the arrow points.</li>' +
+        '<li><b>Duck</b> and <b>lean</b> for real. Both fists by your face = <b>block</b>. Both fists above your head = spice rage.</li></ul>' +
+        '<p class="pl-note">🔒 The tracking runs in your browser. Your picture is never uploaded or saved.</p>' +
+        '<div class="pl-go"><button type="button" class="ui-btn ghost" data-cam-cancel>← Back</button></div></div>';
+      panelWrap.scrollTop = 0;
+      if (cam && cam.ready) return;   // already on: just stand still again
+      if (!cam) cam = SP.Cam();
+      var mine = cam;
+      mine.start().then(function () {
+        if (!alive || cam !== mine) { mine.stop(); return; }
+        var why = $('[data-calwhy]'); if (why) why.textContent = 'Stand in your spot with your guard up…';
+      }, function (e) {
+        if (cam === mine) cam = null;
+        if (!alive || state !== 'camcal') return;
+        var why = $('[data-calwhy]');
+        if (why) { why.textContent = e.message; why.classList.add('bad'); }
+        UI.toast(e.message, 'error');
+      });
+    }
+    function stepCamCal() {
+      if (!cam || !cam.ready) return;
+      var cv2 = $('[data-calview]'); if (cv2) cam.draw(cv2);
+      var r = cam.calibrate(1200), ring = $('[data-calring]'), why = $('[data-calwhy]');
+      if (ring) ring.style.setProperty('--p', String(Math.round(r.progress * 100)));
+      if (why && r.why && why.textContent !== r.why) why.textContent = r.why;
+      if (r.done) { camMode = true; audio.chime(); startBattle(); }
+    }
+    function stepCamPlay(dt) {
+      if (!B || !B.cam || !cam) return;
+      if ((pipTick += dt) > 1 / 20) { pipTick = 0; cam.draw($('[data-pip]')); }
+      var lost = !cam.seen && cam.lostFor > 0.8 && (state === 'battle' || state === 'flurry');
+      var el = $('[data-lost]'); if (el.hidden === lost) el.hidden = !lost;
+      if (state === 'battle' && !cam.seen && cam.lostFor > 4 && !(test && test.autoplay)) { pause(); el.hidden = true; }
+    }
+
     on(panelWrap, 'click', function (e) {
-      var t = e.target.closest('[data-int],[data-xr],[data-flat],[data-follow],[data-next],[data-again],[data-resume],[data-restart],[data-quitbattle],[data-cd-pause],[data-cd-skip],[data-endrun],[data-copy],[data-go]');
+      var t = e.target.closest('[data-int],[data-xr],[data-flat],[data-follow],[data-cam],[data-cam-cancel],[data-next],[data-again],[data-resume],[data-restart],[data-quitbattle],[data-cd-pause],[data-cd-skip],[data-endrun],[data-copy],[data-go]');
       if (!t) return;
       if (t.hasAttribute('data-go')) return stopCountdown();   // (sp-kit.js follows the link)
       if (t.hasAttribute('data-int')) return saveQuick({ intensity: t.getAttribute('data-int') });
       if (t.hasAttribute('data-xr')) return enterXR(t.getAttribute('data-xr'));
       if (t.hasAttribute('data-flat')) return startFlat();
       if (t.hasAttribute('data-follow')) return startFollow();
+      if (t.hasAttribute('data-cam')) return startCam(false);
+      if (t.hasAttribute('data-cam-cancel')) { stopCam(); return showMenu(); }
       if (t.hasAttribute('data-cd-pause')) { if (cd) { cd.paused = !cd.paused; drawCountdown(); } return; }
       if (t.hasAttribute('data-cd-skip')) return runOnward();
       if (t.hasAttribute('data-endrun')) { SP.endRun(); UI.toast('Run ended. Every battle you fought is in your workout log.'); return showMenu(); }
@@ -1131,7 +1296,7 @@
       if (t.hasAttribute('data-next')) return goTerritory(SP.next(tid));
       if (t.hasAttribute('data-again')) { B = null; return showMenu(); }
       if (t.hasAttribute('data-resume')) return resume();
-      if (t.hasAttribute('data-restart')) { var wasFollow = B && B.follow; abort(); return wasFollow ? startFollow() : startFlat(); }
+      if (t.hasAttribute('data-restart')) { var wasFollow = B && B.follow, wasCam = B && B.cam; abort(); keepCam = wasCam; return wasFollow ? startFollow() : wasCam ? startCam(true) : startFlat(); }
       if (t.hasAttribute('data-quitbattle')) { abort(); return UI.go(ctx.me ? 'journey' : 'landing'); }
     });
     on(panelWrap, 'change', function (e) { if (e.target.matches('[data-seated]')) saveQuick({ seated: e.target.checked }); });
@@ -1155,10 +1320,13 @@
       var nowMs = performance.now(), dt = Math.min(0.05, (nowMs - lastT) / 1000); lastT = nowMs;
       var tt = nowMs / 1000;
       if (B && !B.useAudio && !B.paused) B.clock += dt * B.tscale;
+      if (cam) cam.step();
+      if (state === 'camcal') stepCamCal();
       if (mode === 'flat') stepFlat(dt); else trackGloves(dt);
+      if (camMode) stepCamPlay(dt);
       if (B && state === 'battle') stepBattle(dt);
       else if (B && state === 'flurry') stepFlurry(dt);
-      else if (state === 'menu' && mode === 'flat') { camera.position.set(Math.sin(tt * 0.1) * 0.6, 1.7, 1.6); camera.lookAt(0, 1.3, -6); }
+      else if ((state === 'menu' || state === 'camcal') && mode === 'flat') { camera.position.set(Math.sin(tt * 0.1) * 0.6, 1.7, 1.6); camera.lookAt(0, 1.3, -6); }
       if (mode !== 'flat') { waitForHead(); vrOrbs(); }
       world.update(dt, tt);
       stepParts(dt); stepPopups(dt);
@@ -1168,7 +1336,11 @@
         setWidth('[data-vigor]', B.vigor / B.maxVigor); setWidth('[data-prog]', B.progress); setWidth('[data-ragebar]', B.rage);
         if (mode !== 'flat' && (hudTick += dt) > 0.15) { hudTick = 0; drawHud(); }
       }
-      renderer.render(scene, camera);
+      if (impactI > 0) impactI = Math.max(0, impactI - dt * 22);
+      impact.intensity = impactI;
+      if (post && mode === 'flat' && !renderer.xr.isPresenting) post.render(scene, camera);
+      else renderer.render(scene, camera);
+      adapt(dt);
     }
 
     /* ---------------------------------------------------------------- start */
@@ -1190,6 +1362,7 @@
       }
     });
     window.SP_GAME = { state: function () { return state; }, battle: function () { return B; }, mode: function () { return mode; },
+      cam: function () { return cam; }, gfx: function () { return tier; }, playMode: function () { return playMode; },
       // preview the in-headset cards on a flat screen (tests and design checks)
       vrPreview: function (what) { panelWrap.hidden = true; state = 'preview'; stepFlat(0); if (what === 'story') vrStory('arrive-meadow', function () {}); else vrStartCard(); } };
     return {
@@ -1198,6 +1371,10 @@
         alive = false;
         listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
         try { if (session) session.end(); } catch (e) {}
+        if (cam) { cam.stop(); cam = null; }
+        if (post) post.dispose();
+        if (mirror) mirror.dispose();
+        if (world) world.dispose();
         if (renderer) { renderer.setAnimationLoop(null); renderer.dispose(); }
         audio.close();
         stopMenuMusic();

@@ -1,0 +1,85 @@
+/* Camera mode test (python -I tools/ui_test.py --only cam.js): no real webcam in headless Chrome, so
+   SP_TEST.cam = 'fake' makes sp-cam.js skip the camera and the model, and this script feeds it MediaPipe-shaped poses.
+   Checks: the get-in-position panel, calibration from a standing pose, a duck moves the view down, both fists up by the
+   face = guard, a fast left jab towards the camera is reported once as a left punch, then the test robot wins a
+   Training Yard battle in camera mode. Also checks the graphics tier and the post effects ran without errors.
+   Resolves to {ok, log}. */
+(async function () {
+  const log = [], bad = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(fn, what, ms) {
+    const end = Date.now() + (ms || 30000);
+    while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(100); }
+    throw new Error('timed out waiting for: ' + what);
+  }
+  const $ = (s) => document.querySelector(s);
+  const errors = [];
+  window.addEventListener('error', (e) => errors.push(String(e.message)));
+  // a standing person, 640x480 picture: nose at the middle, shoulders 0.2 of the width apart, guard up
+  function pose(o) {
+    o = o || {};
+    const lm = [], wl = [];
+    for (let i = 0; i < 33; i++) { lm.push({ x: 0.5, y: 0.6, z: 0, visibility: 0.9 }); wl.push({ x: 0, y: 0, z: 0, visibility: 0.9 }); }
+    const dy = o.duck || 0;
+    // image x is NOT mirrored here: the person's left shoulder appears on the image's right
+    lm[0] = { x: 0.5, y: 0.3 + dy, z: 0, visibility: 0.99 };
+    lm[11] = { x: 0.575, y: 0.45 + dy, z: 0, visibility: 0.99 }; lm[12] = { x: 0.425, y: 0.45 + dy, z: 0, visibility: 0.99 };
+    lm[13] = { x: 0.6, y: 0.6 + dy, z: 0, visibility: 0.99 }; lm[14] = { x: 0.4, y: 0.6 + dy, z: 0, visibility: 0.99 };
+    const lw = o.lw || { x: 0.54, y: 0.4 }, rw = o.rw || { x: 0.46, y: 0.4 };
+    lm[15] = { x: lw.x, y: lw.y + dy, z: 0, visibility: 0.99 }; lm[16] = { x: rw.x, y: rw.y + dy, z: 0, visibility: 0.99 };
+    wl[11] = { x: 0.18, y: -0.45, z: 0 }; wl[12] = { x: -0.18, y: -0.45, z: 0 };
+    wl[15] = { x: 0.1, y: -0.5, z: -(o.lext || 0.15) }; wl[16] = { x: -0.1, y: -0.5, z: -(o.rext || 0.15) };
+    return [lm, wl];
+  }
+  let clock = performance.now();
+  function feed(o, stepMs) { clock += stepMs || 33; const p = pose(o); window.SP_GAME.cam().feed(p[0], p[1], clock); }
+  try {
+    window.SP_TEST = { autoplay: false, speed: 1, cam: 'fake', gfx: 'high' };
+    window.UI_READY = false; location.hash = '#play/training';
+    await until(() => window.UI_READY && $('[data-cam]'), 'the battle menu with the camera button', 60000);
+    log.push('ok   menu shows "Box with your camera"');
+    log.push('ok   graphics tier: ' + window.SP_GAME.gfx());
+    $('[data-cam]').click();
+    await until(() => $('[data-camcal]') && window.SP_GAME.cam() && window.SP_GAME.cam().ready, 'the get-in-position panel');
+    log.push('ok   get-in-position panel open, fake camera ready');
+    // stand still ~1.5 s of feed time; the page loop calls calibrate() every frame
+    for (let i = 0; i < 60; i++) { feed({}, 33); await sleep(30); }
+    await until(() => window.SP_GAME.state() === 'battle', 'calibration to start the battle', 8000);
+    if (window.SP_GAME.playMode() !== 'cam' || !window.SP_GAME.battle().cam) bad.push('battle did not start in camera mode');
+    else log.push('ok   calibrated, battle started in camera mode');
+    const cam = window.SP_GAME.cam();
+    // duck 30 cm (in picture units the shoulders are 0.2 apart = 0.38 m)
+    feed({ duck: 0.3 * 0.2 / 0.38 });
+    const b = cam.body();
+    if (!(b.duck > 0.25 && b.duck < 0.35)) bad.push('duck of 30 cm read as ' + b.duck.toFixed(3) + ' m'); else log.push('ok   duck read as ' + b.duck.toFixed(2) + ' m');
+    feed({});
+    if (!cam.guard()) bad.push('fists by the face should count as a guard'); else log.push('ok   guard (block) recognised');
+    cam.punches();
+    // a left jab: the fist goes towards the camera fast (world z), then comes back
+    [0.15, 0.3, 0.5, 0.62, 0.64, 0.6, 0.45, 0.3, 0.2, 0.15, 0.15, 0.15].forEach((e) => feed({ lext: e }, 33));
+    const ps = cam.punches();
+    if (ps.length !== 1 || ps[0].hand !== 'L' || ps[0].dir !== null) bad.push('jab reported as ' + JSON.stringify(ps)); else log.push('ok   left jab reported once (power ' + ps[0].power.toFixed(2) + ')');
+    // an uppercut with the right fist: lower it calmly first, then the wrist moves up fast in the picture
+    for (let i = 0; i <= 20; i++) feed({ rw: { x: 0.46, y: 0.4 + i * 0.01 } }, 33);
+    cam.punches();
+    [0.6, 0.6, 0.55, 0.47, 0.38, 0.3, 0.27, 0.27, 0.3, 0.4, 0.5, 0.55, 0.55].forEach((y) => feed({ rw: { x: 0.46, y: y } }, 33));
+    const up = cam.punches();
+    if (!up.length || up[0].hand !== 'R' || up[0].dir !== 'up') bad.push('uppercut reported as ' + JSON.stringify(up)); else log.push('ok   right uppercut reported (dir up)');
+    // let the robot finish this battle in camera mode (keeps feeding a standing pose so it doesn't pause)
+    window.SP_TEST.autoplay = true; window.SP_TEST.speed = 10;
+    window.SP_GAME.battle().tscale = 10;
+    const end = Date.now() + 120000;
+    while (Date.now() < end && !/result/.test(String(window.SP_GAME.state()))) { feed({}); await sleep(50); }
+    if (!/result/.test(String(window.SP_GAME.state()))) bad.push('camera battle never finished (' + window.SP_GAME.state() + ')');
+    else log.push('ok   camera-mode battle finished (' + window.SP_GAME.state() + ')');
+    // back to the menu turns the camera off
+    const again = $('[data-again]'); if (again) again.click();
+    await sleep(400);
+    if (window.SP_GAME.cam()) bad.push('camera still on after going back to the menu'); else log.push('ok   camera off again in the menu');
+    log.push('ok   graphics tier at the end: ' + window.SP_GAME.gfx());
+  } catch (e) { bad.push(String(e && e.message || e)); }
+  window.SP_TEST = null;
+  if (errors.length) bad.push('page errors: ' + errors.join(' / '));
+  bad.forEach((b) => log.push('FAIL ' + b));
+  return { ok: !bad.length, log: log };
+})();

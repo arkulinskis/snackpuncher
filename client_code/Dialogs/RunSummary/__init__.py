@@ -5,6 +5,15 @@ from ._anvil_designer import RunSummaryTemplate
 from ... import sp, state
 
 
+
+def _ask(fn, *args) -> dict:
+    """The server's reply as a plain dict (so the type checker doesn't guess its values from one branch)."""
+    return anvil.server.call_s(fn, *args)
+
+
+def _offline(message) -> dict:
+    return {"ok": False, "error": message}
+
 class RunSummary(RunSummaryTemplate):
     """The end of a workout run (opened by Pages/Workout at #workout/run): minutes, kcal, snacks punched, muscles and
     the battles logged since the run started (Game.run_summary reads only your own). Closes with "again" when the
@@ -27,9 +36,9 @@ class RunSummary(RunSummaryTemplate):
             return
         self._loaded = True
         try:
-            r = anvil.server.call_s("run_summary", self.run.get("started"))
+            r = _ask("run_summary", self.run.get("started"))
         except anvil.server.AppOfflineError:
-            r = {"ok": False, "error": "You seem to be offline. Your battles are saved; check the Workout page later."}
+            r = _offline("You seem to be offline. Your battles are saved; check the Workout page later.")
         self.loading_box.visible = False
         if not (isinstance(r, dict) and r.get("ok")):
             self.message.text = (r or {}).get("error") or "The summary couldn't be loaded."

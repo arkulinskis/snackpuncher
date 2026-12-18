@@ -284,11 +284,15 @@
   /* ------------------------------------------------------------------ the 3D kit: snacks, targets, gloves, cages */
   SP.Kit = function (T) {
     var mats = {}, geos = {};
+    var kit = { shadows: true };   // new parts cast shadows (sp-play turns it off in the headset to keep the frame rate)
+    /* Physically based materials (2026-12-18): roughness/metalness pick up the land's sky reflections (scene.environment)
+       and the sun's shadows; still flat-shaded, so the storybook low-poly look stays. o may set roughness/metalness. */
     function mat(color, o) {
       var k = color + (o ? JSON.stringify(o) : '');
-      if (!mats[k]) mats[k] = new T.MeshLambertMaterial(Object.assign({ color: color, flatShading: true }, o || {}));
+      if (!mats[k]) mats[k] = new T.MeshStandardMaterial(Object.assign({ color: color, flatShading: true, roughness: 0.6, metalness: 0 }, o || {}));
       return mats[k];
     }
+    var GLOSS = { roughness: 0.22 }, METAL = { roughness: 0.28, metalness: 0.85 };
     function geo(k, make) { return geos[k] || (geos[k] = make()); }
     var G = {
       box: function (w, h, d) { return geo('b' + [w, h, d], function () { return new T.BoxGeometry(w, h, d); }); },
@@ -305,6 +309,7 @@
     };
     function add(g, geom, color, p, r, s, o) {
       var m = new T.Mesh(geom, typeof color === 'object' ? color : mat(color, o));
+      m.castShadow = kit.shadows;
       if (p) m.position.set(p[0], p[1], p[2]);
       if (r) m.rotation.set(r[0], r[1], r[2]);
       if (s) m.scale.set(s[0], s[1], s[2]);
@@ -318,8 +323,8 @@
       g.userData.pupils = g.userData.pupils || [];
       [-1, 1].forEach(function (s) {
         var sz = opts.odd && s > 0 ? size * 1.35 : size;
-        add(g, G.sph(sz, 10, 8), '#ffffff', [s * spread, y, z], null, [1, 1, 0.55]);
-        var p = add(g, G.sph(sz * 0.52, 8, 6), opts.glow ? '#ff3b1f' : '#1b130c', [s * spread, y - sz * 0.1, z + sz * 0.42], null, null, opts.glow ? { emissive: '#ff2200' } : null);
+        add(g, G.sph(sz, 10, 8), '#ffffff', [s * spread, y, z], null, [1, 1, 0.55], { roughness: 0.12 });
+        var p = add(g, G.sph(sz * 0.52, 8, 6), opts.glow ? '#ff3b1f' : '#1b130c', [s * spread, y - sz * 0.1, z + sz * 0.42], null, null, opts.glow ? { emissive: '#ff2200', emissiveIntensity: 2.2 } : { roughness: 0.08 });
         p.userData.base = p.position.clone();
         g.userData.pupils.push(p);
         add(g, G.box(sz * 2.1, sz * 0.45, sz * 0.4), '#2b1d12', [s * spread * 1.05, y + sz * 1.25, z + 0.005], [0, 0, s * -0.42]);
@@ -356,10 +361,10 @@
       },
       chip: function (g) { add(g, G.cyl(0.17, 0.17, 0.025, 3), '#e9b53a', null, [Math.PI / 2, 0, Math.PI / 2]); eyes(g, 0.0, 0.02, 0.05, 0.034); },
       shake: function (g) {
-        add(g, G.cyl(0.11, 0.08, 0.22, 12), '#f4a6c0', [0, -0.04, 0]);
+        add(g, G.cyl(0.11, 0.08, 0.22, 12), '#f4a6c0', [0, -0.04, 0], null, null, GLOSS);
         add(g, G.cyl(0.115, 0.115, 0.03, 12), '#fff6f0', [0, -0.13, 0]);
         add(g, G.sph(0.11, 10, 8), '#fffaf3', [0, 0.09, 0], null, [1, 0.7, 1]);
-        add(g, G.sph(0.034, 8, 6), '#d2232a', [0, 0.17, 0]);
+        add(g, G.sph(0.034, 8, 6), '#d2232a', [0, 0.17, 0], null, null, { roughness: 0.1 });
         add(g, G.cyl(0.012, 0.012, 0.22, 6), '#e94b4b', [0.05, 0.16, -0.02], [0, 0, -0.3]);
         eyes(g, -0.02, 0.1, 0.045, 0.032);
       },
@@ -370,8 +375,8 @@
         eyes(g, 0.06, 0.095, 0.045, 0.032);
       },
       slush: function (g) {
-        add(g, G.cyl(0.1, 0.075, 0.22, 12), '#5aa7ef', [0, -0.03, 0]);
-        add(g, G.hemi(0.1), '#dff3ff', [0, 0.08, 0], null, [1, 0.6, 1], { transparent: true, opacity: 0.8 });
+        add(g, G.cyl(0.1, 0.075, 0.22, 12), '#5aa7ef', [0, -0.03, 0], null, null, GLOSS);
+        add(g, G.hemi(0.1), '#dff3ff', [0, 0.08, 0], null, [1, 0.6, 1], { transparent: true, opacity: 0.8, roughness: 0.05 });
         add(g, G.cyl(0.012, 0.012, 0.2, 6), '#ffffff', [-0.03, 0.15, 0], [0, 0, 0.25]);
         eyes(g, -0.01, 0.095, 0.042, 0.03);
       },
@@ -391,13 +396,13 @@
         eyes(g, 0.03, 0.07, 0.045, 0.03);
       },
       can: function (g) {
-        add(g, G.cyl(0.08, 0.08, 0.25, 14), '#3a8fd9');
-        add(g, G.cyl(0.081, 0.081, 0.06, 14), '#ffd23f', [0, -0.05, 0]);
-        add(g, G.cyl(0.07, 0.08, 0.02, 14), '#cfd6dd', [0, 0.135, 0]);
+        add(g, G.cyl(0.08, 0.08, 0.25, 14), '#3a8fd9', null, null, null, { roughness: 0.3, metalness: 0.6 });
+        add(g, G.cyl(0.081, 0.081, 0.06, 14), '#ffd23f', [0, -0.05, 0], null, null, { roughness: 0.3, metalness: 0.6 });
+        add(g, G.cyl(0.07, 0.08, 0.02, 14), '#cfd6dd', [0, 0.135, 0], null, null, METAL);
         eyes(g, 0.05, 0.075, 0.035, 0.026);
       },
       cola: function (g) {
-        add(g, G.cyl(0.11, 0.085, 0.24, 12), '#d23a2a', [0, -0.03, 0]);
+        add(g, G.cyl(0.11, 0.085, 0.24, 12), '#d23a2a', [0, -0.03, 0], null, null, GLOSS);
         add(g, G.cyl(0.115, 0.115, 0.02, 12), '#ffffff', [0, 0.095, 0]);
         add(g, G.cyl(0.011, 0.011, 0.2, 6), '#ffffff', [0.03, 0.18, 0], [0, 0, -0.2]);
         add(g, G.box(0.12, 0.03, 0.005), '#ffffff', [0, -0.06, 0.1]);
@@ -411,7 +416,7 @@
       },
       nacho: function (g) {
         add(g, G.cyl(0.17, 0.17, 0.025, 3), '#f2b632', null, [Math.PI / 2, 0, Math.PI / 2]);
-        add(g, G.sph(0.06, 8, 6), '#ff9d1a', [0, 0.06, 0.01], null, [1.4, 0.6, 0.7]);
+        add(g, G.sph(0.06, 8, 6), '#ff9d1a', [0, 0.06, 0.01], null, [1.4, 0.6, 0.7], { roughness: 0.15 });
         eyes(g, -0.02, 0.025, 0.05, 0.034);
       },
       cheesewheel: function (g) {
@@ -426,7 +431,7 @@
       },
       donut: function (g) {
         add(g, G.tor(0.1, 0.05), '#d89a52');
-        add(g, G.tor(0.1, 0.052), '#f48cb6', [0, 0, 0.014], null, [1, 1, 0.6]);
+        add(g, G.tor(0.1, 0.052), '#f48cb6', [0, 0, 0.014], null, [1, 1, 0.6], { roughness: 0.18 });
         for (var i = 0; i < 10; i++) add(g, G.box(0.022, 0.008, 0.008), ['#ffffff', '#5ad1ff', '#ffe04a', '#7ce06a'][i % 4], [Math.cos(i * 0.63) * 0.1, Math.sin(i * 0.63) * 0.1, 0.05], [0, 0, i]);
         eyes(g, 0.1, 0.05, 0.045, 0.03);
       },
@@ -454,7 +459,7 @@
         eyes(g, 0.02, 0.095, 0.05, 0.032, { odd: true, glow: true });
       },
       taco: function (g) {
-        add(g, G.cyl(0.15, 0.15, 0.08, 12, true, 0, Math.PI), new T.MeshLambertMaterial({ color: '#f0c04a', side: T.DoubleSide, flatShading: true }), [0, 0.04, 0], [Math.PI / 2, 0, Math.PI / 2]);
+        add(g, G.cyl(0.15, 0.15, 0.08, 12, true, 0, Math.PI), new T.MeshStandardMaterial({ color: '#f0c04a', side: T.DoubleSide, flatShading: true, roughness: 0.7 }), [0, 0.04, 0], [Math.PI / 2, 0, Math.PI / 2]);
         add(g, G.box(0.2, 0.04, 0.05), '#6fbf4a', [0, 0.04, 0]);
         add(g, G.sph(0.03, 6, 5), '#d2232a', [-0.05, 0.07, 0.01]); add(g, G.sph(0.03, 6, 5), '#d2232a', [0.05, 0.07, 0.01]);
         eyes(g, -0.06, 0.045, 0.045, 0.03);
@@ -467,9 +472,9 @@
       },
       king: function (g) {
         FOOD.burger(g);
-        add(g, G.cyl(0.11, 0.11, 0.07, 10, true), new T.MeshLambertMaterial({ color: '#ffcc33', side: T.DoubleSide, flatShading: true }), [0, 0.13, 0]);
-        for (var i = 0; i < 6; i++) add(g, G.cone(0.025, 0.06, 4), '#ffcc33', [Math.cos(i) * 0.1, 0.19, Math.sin(i) * 0.1]);
-        add(g, G.sph(0.018, 6, 5), '#d2232a', [0, 0.14, 0.11]);
+        add(g, G.cyl(0.11, 0.11, 0.07, 10, true), new T.MeshStandardMaterial({ color: '#ffcc33', side: T.DoubleSide, flatShading: true, roughness: 0.25, metalness: 1 }), [0, 0.13, 0]);
+        for (var i = 0; i < 6; i++) add(g, G.cone(0.025, 0.06, 4), '#ffcc33', [Math.cos(i) * 0.1, 0.19, Math.sin(i) * 0.1], null, null, { roughness: 0.25, metalness: 1 });
+        add(g, G.sph(0.018, 6, 5), '#d2232a', [0, 0.14, 0.11], null, null, { roughness: 0.05, emissive: '#5a0000' });
       }
     };
     SP.FOODS = Object.keys(FOOD);
@@ -485,7 +490,7 @@
         add(g, G.cone(0.03, 0.09, 5), '#3a2a1a', [-0.06, 0.16, 0], [0, 0, 0.4]);
         add(g, G.cone(0.03, 0.09, 5), '#3a2a1a', [0.06, 0.16, 0], [0, 0, -0.4]);
       }
-      (g.userData.pupils || []).forEach(function (p) { p.material = mat('#ff3b1f', { emissive: '#ff2200' }); });
+      (g.userData.pupils || []).forEach(function (p) { p.material = mat('#ff3b1f', { emissive: '#ff2200', emissiveIntensity: 2.5 }); });
       return g;
     }
     var HAND = { L: '#4fb35f', R: '#e2483a', A: '#f2c14e' };
@@ -493,7 +498,7 @@
     function marker(move, hand, dir) {
       var g = new T.Group(), col = HAND[hand] || HAND.A;
       var big = move === 'lunge';
-      add(g, G.tor(big ? 0.24 : 0.2, 0.014), col, null, null, null, { emissive: col, emissiveIntensity: 0.6 });
+      add(g, G.tor(big ? 0.24 : 0.2, 0.014), col, null, null, null, { emissive: col, emissiveIntensity: 2.2 });
       if (dir) {
         var a = add(g, G.cone(0.06, 0.12, 4), '#fffaf0', [0, 0, 0.16], null, null, { emissive: '#ffffff', emissiveIntensity: 0.3 });
         var rz = { up: 0, down: Math.PI, right: -Math.PI / 2, left: Math.PI / 2 }[dir];
@@ -501,13 +506,15 @@
         var off = 0.24;
         a.position.set({ right: -off, left: off }[dir] || 0, { up: -off, down: off }[dir] || 0, 0.04);
       } else {
-        add(g, G.sph(0.03, 8, 6), col, [0, 0, 0.16], null, null, { emissive: col, emissiveIntensity: 0.8 });
+        add(g, G.sph(0.03, 8, 6), col, [0, 0, 0.16], null, null, { emissive: col, emissiveIntensity: 2.6 });
       }
       return g;
     }
     function glove(color, trim) {
       var g = new T.Group();
-      var c = mat(color, { emissive: color, emissiveIntensity: 0.12 });
+      var ck = 'glove' + color;
+      if (!mats[ck]) mats[ck] = new T.MeshPhysicalMaterial({ color: color, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.16, emissive: color, emissiveIntensity: 0.06 });
+      var c = mats[ck];
       add(g, G.sph(0.06, 14, 10), c, [0, 0, -0.02], null, [1, 0.92, 1.25]);
       add(g, G.sph(0.028, 8, 6), c, [0.045, -0.01, -0.035], null, [1, 1, 1.4]);
       add(g, G.cyl(0.045, 0.05, 0.08, 12), '#fffaf0', [0, 0, 0.07], [Math.PI / 2, 0, 0]);
@@ -519,44 +526,151 @@
       var g = new T.Group();
       add(g, G.cyl(0.3, 0.3, 0.05, 12), '#6b4a2b', [0, -0.28, 0]);
       add(g, G.cyl(0.3, 0.3, 0.05, 12), '#6b4a2b', [0, 0.28, 0]);
-      for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2; add(g, G.cyl(0.012, 0.012, 0.56, 5), '#8a8f96', [Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28]); }
+      for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2; add(g, G.cyl(0.012, 0.012, 0.56, 5), '#8a8f96', [Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28], null, null, METAL); }
       add(g, G.cone(0.33, 0.18, 12), '#d23a2a', [0, 0.39, 0]);
       return g;
     }
-    return { T: T, G: G, mat: mat, add: add, food: food, boss: boss, marker: marker, glove: glove, cage: cage, eyes: eyes, HAND: HAND };
+    return Object.assign(kit, { T: T, G: G, mat: mat, add: add, food: food, boss: boss, marker: marker, glove: glove, cage: cage, eyes: eyes, HAND: HAND });
   };
 
   /* ------------------------------------------------------------------ the land around you */
+  /* Atmosphere per land (2026-12-18): where the sun (or moon) sits, how strong it is, clouds, stars, haze (FogExp2
+     density), ground mist, light shafts, how wet and mirror-like the path is, and the exposure. sun = direction towards
+     it (the lane runs to -z, so a sun ahead of you back-lights the snacks and throws their shadows towards you). */
+  SP.LOOK = {
+    meadow: { sun: [0.45, 0.32, -1], sunCol: '#ffe2b0', sunI: 2.6, disc: 1, glow: 1, clouds: 0.55, stars: 0, fog: 0.007, mist: '#fff6e0', mistAmt: 0.12, rays: 0.45, wet: 0.5, hemi: 0.4, exp: 0.88 },
+    ember: { sun: [-0.3, 0.18, -1], sunCol: '#ff8a4a', sunI: 2.2, disc: 0.8, glow: 1.4, clouds: 0.2, stars: 0, fog: 0.019, mist: '#ff9a62', mistAmt: 0.26, rays: 0.7, wet: 0.65, hemi: 0.5, exp: 1.0 },
+    frost: { sun: [-0.5, 0.22, -1], sunCol: '#f2f8ff', sunI: 2.8, disc: 1, glow: 0.9, clouds: 0.3, stars: 0, fog: 0.008, mist: '#ffffff', mistAmt: 0.12, rays: 0.35, wet: 0.85, hemi: 0.4, exp: 0.74 },
+    salt: { sun: [0.7, 0.42, -1], sunCol: '#fff0d4', sunI: 2.8, disc: 1, glow: 1, clouds: 0.45, stars: 0, fog: 0.006, mist: '#f4fbf8', mistAmt: 0.1, rays: 0.4, wet: 0.7, hemi: 0.4, exp: 0.88 },
+    storm: { sun: [0.2, 0.5, -1], sunCol: '#cfd6ff', sunI: 1.4, disc: 0, glow: 0.4, clouds: 0.9, stars: 0, fog: 0.017, mist: '#aab3d8', mistAmt: 0.25, rays: 0, wet: 0.72, hemi: 0.75, exp: 1.15 },
+    cheddar: { sun: [0.1, 1, -0.35], sunCol: '#ffc870', sunI: 1.9, disc: 0, glow: 0.3, clouds: 0, stars: 0, fog: 0.03, mist: '#d9a75a', mistAmt: 0.3, rays: 0, wet: 0.75, hemi: 0.55, exp: 1.2 },
+    sugar: { sun: [0.35, 0.5, -1], sunCol: '#fff0f6', sunI: 2.6, disc: 1, glow: 1.1, clouds: 0.5, stars: 0, fog: 0.006, mist: '#ffe6f2', mistAmt: 0.14, rays: 0.5, wet: 0.6, hemi: 0.42, exp: 0.82 },
+    bog: { sun: [-0.35, 0.2, -1], sunCol: '#d8ec8a', sunI: 1.5, disc: 0.5, glow: 0.9, clouds: 0.35, stars: 0, fog: 0.026, mist: '#a9c060', mistAmt: 0.4, rays: 0.45, wet: 0.95, hemi: 0.55, exp: 1.15 },
+    gloom: { sun: [0.25, 0.37, -0.93], sunCol: '#b7c2ff', sunI: 1.1, disc: 0, glow: 0.8, clouds: 0.15, stars: 1, fog: 0.022, mist: '#6a5d9a', mistAmt: 0.5, rays: 0.35, wet: 0.9, hemi: 0.45, exp: 1.3 },
+    citadel: { sun: [-0.15, 0.12, -1], sunCol: '#ffb347', sunI: 2.4, disc: 1, glow: 1.5, clouds: 0.35, stars: 0, fog: 0.014, mist: '#ffcf8a', mistAmt: 0.2, rays: 0.6, wet: 0.7, hemi: 0.5, exp: 0.98 }
+  };
+  var SKY_V = 'varying vec3 vDir;\nvoid main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  var NOISE = 'float spH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
+    'float spN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(spH(i), spH(i + vec2(1.0, 0.0)), f.x), mix(spH(i + vec2(0.0, 1.0)), spH(i + vec2(1.0, 1.0)), f.x), f.y); }\n' +
+    'float spF(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * spN(p); p *= 2.03; a *= 0.5; } return s; }\n';
+  SP.GLSL_NOISE = NOISE;
+  var SKY_F = 'uniform vec3 top, hor, low, gnd, sunDir, sunCol; uniform float disc, glow, clouds, stars, time;\nvarying vec3 vDir;\n' + NOISE +
+    'void main() {\n' +
+    '  vec3 d = normalize(vDir); float h = d.y;\n' +
+    '  vec3 col = mix(hor, top, smoothstep(0.0, 0.32, h));\n' +
+    '  col = mix(low, col, smoothstep(-0.02, 0.16, h));\n' +
+    '  float s = max(dot(d, sunDir), 0.0); float dsc = disc;\n' +
+    '  col += sunCol * glow * (0.08 * pow(s, 3.0) + 0.3 * pow(s, 20.0) + 0.6 * pow(s, 200.0));\n' +
+    '  if (clouds > 0.0 && h > 0.0) {\n' +
+    '    vec2 uv = d.xz / (h + 0.14) * 0.85 + vec2(time * 0.006, time * 0.003);\n' +
+    '    float c = smoothstep(0.46, 0.8, spF(uv * 1.7)) * clouds * smoothstep(0.0, 0.2, h);\n' +
+    '    vec3 cc = mix(hor, vec3(1.0), 0.6) * (0.75 + 0.25 * smoothstep(0.0, 0.5, h)) + sunCol * 0.45 * pow(s, 5.0);\n' +
+    '    col = mix(col, cc, c * 0.85); dsc *= 1.0 - c;\n' +
+    '  }\n' +
+    '  col += sunCol * dsc * smoothstep(0.99935, 0.9997, s) * 9.0;\n' +
+    '  if (stars > 0.0 && h > 0.0) {\n' +
+    '    vec3 q = d * 240.0; vec3 f = fract(q) - 0.5; float r = fract(sin(dot(floor(q), vec3(12.9898, 78.233, 37.719))) * 43758.5453);\n' +
+    '    col += vec3(step(0.9972, r) * (1.0 - smoothstep(0.0, 0.32, length(f))) * stars * smoothstep(0.0, 0.25, h) * (0.7 + 0.5 * sin(time * 2.0 + r * 90.0)) * 1.6);\n' +
+    '  }\n' +
+    '  col = mix(col, gnd, 1.0 - smoothstep(-0.12, -0.01, h));\n' +
+    '  gl_FragColor = vec4(col, 1.0);\n' +
+    '  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}';
+  var MIST_V = 'varying vec3 vW; varying vec2 vUv;\nvoid main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+  var MIST_F = 'uniform vec3 color; uniform float amt, time, seed; varying vec3 vW; varying vec2 vUv;\n' + NOISE +
+    'void main() {\n' +
+    '  float n = spF(vW.xz * 0.06 + vec2(time * 0.012 + seed, time * 0.008)) * spF(vW.xz * 0.11 - vec2(time * 0.01, seed));\n' +
+    '  float dist = length(vW.xz - cameraPosition.xz);\n' +
+    '  float a = smoothstep(0.12, 0.42, n) * amt * smoothstep(5.0, 15.0, dist) * (1.0 - smoothstep(60.0, 115.0, dist));\n' +
+    '  gl_FragColor = vec4(color, a);\n' +
+    '  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}';
+  /* The wet path: a MeshStandardMaterial (so it keeps the sun, its shadows and the fog) with a planar reflection mixed
+     in (SP.FX mirror fills tReflect; without it reflAmt is 0 and only the sky reflection remains). Puddles come from
+     noise, ripples move the reflection a little. */
+  function wetMaterial(T, color, look, U) {
+    var m = new T.MeshStandardMaterial({ color: color, roughness: 0.32, metalness: 0.05 });
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.tReflect = U.tReflect; sh.uniforms.reflMatrix = U.reflMatrix; sh.uniforms.reflAmt = U.reflAmt; sh.uniforms.reflTime = U.time;
+      sh.vertexShader = 'uniform mat4 reflMatrix;\nvarying vec4 vReflUv;\nvarying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n  vReflUv = reflMatrix * vec4(transformed, 1.0);\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform sampler2D tReflect;\nuniform float reflAmt, reflTime;\nvarying vec4 vReflUv;\nvarying vec3 vWP;\n' + NOISE +
+        sh.fragmentShader.replace('#include <opaque_fragment>',
+          '  float pud = smoothstep(0.42, 0.62, spF(vWP.xz * 0.5));\n' +
+          '  vec2 rip = vec2(sin(vWP.z * 9.0 + reflTime * 2.1), cos(vWP.x * 11.0 + reflTime * 1.7)) * 0.0035 * (1.0 - 0.6 * pud);\n' +
+          '  vec4 ru = vReflUv; ru.xy += rip * ru.w;\n' +
+          '  vec3 rc = texture2DProj(tReflect, ru).rgb;\n' +
+          '  vec3 vv = normalize(cameraPosition - vWP); float fres = 0.3 + 0.7 * pow(1.0 - max(vv.y, 0.0), 3.0);\n' +
+          '  outgoingLight = mix(outgoingLight, rc, clamp(reflAmt * mix(0.3, 1.0, pud) * fres, 0.0, 0.92));\n' +
+          '  #include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = function () { return 'sp-wet'; };
+    return m;
+  }
+  // a soft round dot for the drifting particles (squares before)
+  var dotTex = null;
+  function softDot(T) {
+    if (dotTex) return dotTex;
+    var c = document.createElement('canvas'); c.width = c.height = 64;
+    var x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    dotTex = new T.CanvasTexture(c);
+    return dotTex;
+  }
+
+  /* opts: renderer (for the sky reflections), tier ('high' | 'med' | 'xr', see sp-play.js quality()). */
   SP.World = function (T, kit, land, opts) {
     opts = opts || {};
+    var tier = opts.tier || 'med';
+    var look = SP.LOOK[land.props] || SP.LOOK.meadow;
     var G = kit.G, group = new T.Group(), rnd = SP.rng(SP.hash(land.key + '#world'));
-    var sky = (function () {
-      var cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
-      var cx = cv.getContext('2d'), gr = cx.createLinearGradient(0, 0, 0, 256);
-      gr.addColorStop(0, land.sky[0]); gr.addColorStop(0.55, land.sky[1]); gr.addColorStop(1, land.fog);
-      cx.fillStyle = gr; cx.fillRect(0, 0, 4, 256);
-      var tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
-      var m = new T.Mesh(new T.SphereGeometry(160, 24, 12), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false, depthWrite: false }));
-      m.renderOrder = -10;
-      return m;
-    })();
+    var sunDir = new T.Vector3(look.sun[0], look.sun[1], look.sun[2]).normalize();
+    var U = { time: { value: 0 }, tReflect: { value: null }, reflMatrix: { value: new T.Matrix4() }, reflAmt: { value: 0 } };
+    function skyMaterial() {
+      return new T.ShaderMaterial({ vertexShader: SKY_V, fragmentShader: SKY_F, side: T.BackSide, depthWrite: false, fog: false,
+        uniforms: { top: { value: new T.Color(land.sky[0]) }, hor: { value: new T.Color(land.sky[1]) }, low: { value: new T.Color(land.fog) },
+          gnd: { value: new T.Color(land.ground).multiplyScalar(0.6) }, sunDir: { value: sunDir }, sunCol: { value: new T.Color(look.sunCol) },
+          disc: { value: look.disc }, glow: { value: look.glow }, clouds: { value: tier === 'xr' ? look.clouds * 0.7 : look.clouds }, stars: { value: look.stars }, time: U.time } });
+    }
+    var sky = new T.Mesh(new T.SphereGeometry(160, 32, 16), skyMaterial());
+    sky.renderOrder = -10;
     group.add(sky);
-    var ground = new T.Mesh(new T.CircleGeometry(150, 40), new T.MeshLambertMaterial({ color: land.ground }));
-    ground.rotation.x = -Math.PI / 2; group.add(ground);
-    var path = new T.Mesh(new T.PlaneGeometry(2.6, 70), new T.MeshLambertMaterial({ color: land.path }));
-    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.006, -34); group.add(path);
+    // the sky, blurred, is what shiny things reflect (and a soft fill light from every side)
+    var env = null;
+    if (opts.renderer) {
+      try {
+        var envScene = new T.Scene();
+        envScene.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), skyMaterial()));
+        var pm = new T.PMREMGenerator(opts.renderer);
+        env = pm.fromScene(envScene, 0.02, 0.1, 100);
+        pm.dispose(); envScene.children[0].geometry.dispose(); envScene.children[0].material.dispose();
+      } catch (e) { console.error('Sky reflections are off:', e); env = null; }
+    }
+    var ground = new T.Mesh(new T.CircleGeometry(150, 48), new T.MeshStandardMaterial({ color: land.ground, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+    var path = new T.Mesh(new T.PlaneGeometry(2.6, 70), wetMaterial(T, land.path, look, U));
+    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.006, -34); path.receiveShadow = true; group.add(path);
     for (var i = 0; i < 18; i++) {  // stepping stones along the path edges
       [-1, 1].forEach(function (s) {
-        var st = new T.Mesh(G.cyl(0.18, 0.22, 0.08, 6), kit.mat('#a39074'));
-        st.position.set(s * 1.45, 0.03, -2 - i * 3.6); group.add(st);
+        var st = new T.Mesh(G.cyl(0.18, 0.22, 0.08, 6), kit.mat('#a39074', { roughness: 0.4 }));
+        st.position.set(s * 1.45, 0.03, -2 - i * 3.6); st.receiveShadow = true; group.add(st);
       });
     }
-    var circle = new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), new T.MeshBasicMaterial({ color: land.accent, transparent: true, opacity: 0.85 }));
+    var circle = new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), new T.MeshBasicMaterial({ color: new T.Color(land.accent).multiplyScalar(1.6), transparent: true, opacity: 0.85 }));
     circle.rotation.x = -Math.PI / 2; circle.position.y = 0.012; group.add(circle);
 
-    var hemi = new T.HemisphereLight(land.sky[1], land.ground, 1.0);
-    var sun = new T.DirectionalLight('#fff3dc', 0.85); sun.position.set(6, 12, 5);
-    group.add(hemi); group.add(sun);
+    var hemi = new T.HemisphereLight(land.sky[1], land.ground, look.hemi);
+    var sun = new T.DirectionalLight(look.sunCol, look.sunI);
+    sun.target.position.set(0, 0, -6);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 40);
+    if (tier !== 'low') {
+      sun.castShadow = true;
+      var sc = sun.shadow.camera, big = tier === 'high';
+      sc.left = -9; sc.right = 9; sc.top = 12; sc.bottom = -12; sc.near = 5; sc.far = 90;
+      sun.shadow.mapSize.set(big ? 2048 : 1024, big ? 2048 : 1024);
+      sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;
+    }
+    var fill = new T.DirectionalLight(land.sky[1], 0.35); fill.position.set(0, 3, 6);   // soft light on the snacks' faces
+    group.add(hemi); group.add(sun); group.add(sun.target); group.add(fill);
 
     // props: each kind is a few parts; every part becomes one InstancedMesh (few draw calls for the Quest)
     var P = {
@@ -570,10 +684,10 @@
       hill: [[G.sph(7, 12, 6), '#6f9a4c', -2.5]],
       mountain: [[G.cone(12, 24, 7), '#7d8a99', 11]],
       snowmount: [[G.cone(12, 24, 7), '#c9dceb', 11], [G.cone(5.1, 10, 7), '#ffffff', 18.6]],
-      volcano: [[G.cone(11, 16, 9), '#3a2620', 7.5], [G.cyl(2.2, 2.2, 0.4, 9), '#ff7a2f', 15.3, { emissive: '#ff5a1a', emissiveIntensity: 0.9 }]],
-      lava: [[G.cyl(1.1, 1.1, 0.04, 12), '#ff7a2f', 0.02, { emissive: '#ff5a1a', emissiveIntensity: 0.8 }]],
+      volcano: [[G.cone(11, 16, 9), '#3a2620', 7.5], [G.cyl(2.2, 2.2, 0.4, 9), '#ff7a2f', 15.3, { emissive: '#ff5a1a', emissiveIntensity: 2.4 }]],
+      lava: [[G.cyl(1.1, 1.1, 0.04, 12), '#ff7a2f', 0.02, { emissive: '#ff5a1a', emissiveIntensity: 2.2, roughness: 0.3 }]],
       deadtree: [[G.cyl(0.08, 0.2, 2.6, 5), '#3e2c22', 1.3], [G.cyl(0.04, 0.07, 1.2, 4), '#3e2c22', 2.1]],
-      spike: [[G.cone(0.4, 2.6, 5), '#a9d8f5', 1.3, { emissive: '#7cc3ef', emissiveIntensity: 0.25 }]],
+      spike: [[G.cone(0.4, 2.6, 5), '#a9d8f5', 1.3, { emissive: '#7cc3ef', emissiveIntensity: 0.25, roughness: 0.08 }]],
       mound: [[G.sph(1.4, 10, 6), '#f4fbff', -0.6]],
       dune: [[G.sph(5, 12, 6), '#e3cf9f', -3.2]],
       stone: [[G.box(0.7, 2.6, 0.5), '#8a8a7a', 1.3]],
@@ -582,7 +696,7 @@
       stormcloud: [[G.ico(3.5, 1), '#5a5f86', 17, null, 0, [1.8, 0.5, 1.2]]],
       stalag: [[G.cone(0.6, 3.2, 6), '#7a6248', 1.6]],
       stalac: [[G.cone(0.7, 4, 6), '#5a4836', 12, null, Math.PI]],
-      cheesecrystal: [[G.oct(0.6), '#ffcc33', 0.7, { emissive: '#f2a900', emissiveIntensity: 0.5 }]],
+      cheesecrystal: [[G.oct(0.6), '#ffcc33', 0.7, { emissive: '#f2a900', emissiveIntensity: 0.9, roughness: 0.12 }]],
       lolly: [[G.cyl(0.05, 0.05, 2.2, 6), '#ffffff', 1.1], [G.cyl(0.65, 0.65, 0.14, 18), '#ef6fa8', 2.4, null, Math.PI / 2]],
       candytree: [[G.cyl(0.06, 0.08, 1.6, 6), '#fff0f6', 0.8], [G.ico(0.9, 1), '#ffb3d6', 2.2]],
       island: [[G.cone(2.6, 4.5, 7), '#c9a6d8', 9, null, Math.PI], [G.cyl(2.6, 2.6, 0.5, 7), '#a8e0b4', 11.4]],
@@ -590,16 +704,16 @@
       lily: [[G.cyl(0.55, 0.55, 0.03, 10), '#5a8a3a', 0.03]],
       mushroom: [[G.cyl(0.08, 0.12, 0.5, 6), '#f3ead8', 0.25], [G.hemi(0.32), '#9b3fbf', 0.48]],
       grave: [[G.box(0.6, 0.85, 0.18), '#6f6a7a', 0.42]],
-      lantern: [[G.cyl(0.04, 0.04, 1.6, 5), '#2a2230', 0.8], [G.box(0.2, 0.26, 0.2), '#ffcf6a', 1.7, { emissive: '#ffb33a', emissiveIntensity: 1 }]],
+      lantern: [[G.cyl(0.04, 0.04, 1.6, 5), '#2a2230', 0.8], [G.box(0.2, 0.26, 0.2), '#ffcf6a', 1.7, { emissive: '#ffb33a', emissiveIntensity: 3 }]],
       gloomtree: [[G.cyl(0.1, 0.22, 2.2, 5), '#231c2c', 1.1], [G.cone(1.0, 2.8, 5), '#3a2f52', 2.9]],
       tower: [[G.cyl(1.6, 1.9, 10, 10), '#b9a07a', 5], [G.cone(2.2, 3.4, 10), '#c0392b', 11.7]],
       wall: [[G.box(9, 4.5, 1.2), '#a88e68', 2.25]],
-      brazier: [[G.cyl(0.25, 0.12, 0.8, 8), '#5a4632', 0.4], [G.cone(0.25, 0.6, 6), '#ffcc33', 1.05, { emissive: '#ff9900', emissiveIntensity: 1 }]],
+      brazier: [[G.cyl(0.25, 0.12, 0.8, 8), '#5a4632', 0.4], [G.cone(0.25, 0.6, 6), '#ffcc33', 1.05, { emissive: '#ff9900', emissiveIntensity: 3 }]],
       reed: [[G.cyl(0.03, 0.03, 1.3, 4), '#6f7a3a', 0.65], [G.cap(0.06, 0.18), '#5a3a22', 1.35]]
     };
+    var propShadows = tier === 'high';
     function scatter(kind, count, rmin, rmax, smin, smax, sector) {
       var parts = P[kind]; if (!parts) return;
-      var mats = [];
       var spots = [];
       var tries = 0;
       while (spots.length < count && tries++ < count * 20) {
@@ -611,8 +725,8 @@
         spots.push([x, z, smin + rnd() * (smax - smin), rnd() * Math.PI * 2]);
       }
       parts.forEach(function (pt) {
-        var o = pt[3] ? Object.assign({ color: pt[1], flatShading: true }, pt[3]) : { color: pt[1], flatShading: true };
-        var im = new T.InstancedMesh(pt[0], new T.MeshLambertMaterial(o), spots.length);
+        var o = Object.assign({ color: pt[1], flatShading: true, roughness: 0.85 }, pt[3] || {});
+        var im = new T.InstancedMesh(pt[0], new T.MeshStandardMaterial(o), spots.length);
         var m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
         spots.forEach(function (s, i) {
           e.set(pt[4] || 0, s[3], 0);
@@ -622,12 +736,13 @@
           im.setMatrixAt(i, m4);
         });
         im.instanceMatrix.needsUpdate = true;
-        group.add(im); mats.push(im);
+        im.castShadow = propShadows && !o.transparent && pt[2] < 10; im.receiveShadow = tier === 'high';
+        group.add(im);
       });
     }
     function water(color, x, z, w, d, op) {
-      var m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshLambertMaterial({ color: color, transparent: true, opacity: op || 0.9 }));
-      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.015, z); group.add(m); return m;
+      var m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ color: color, transparent: true, opacity: op || 0.9, roughness: 0.06, metalness: 0.1 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.015, z); m.receiveShadow = true; group.add(m); return m;
     }
     var fx = { color: '#ffffff', size: 0.05, vy: 0, sway: 0.2, count: 220, glow: false };
     var flash = false;
@@ -647,7 +762,7 @@
       case 'salt':
         water('#2f9fb8', -60, -20, 100, 160, 0.92); scatter('dune', 14, 25, 70, 0.8, 1.3, [0.2, 2.9]); scatter('rock', 22, 5, 30, 0.5, 1.3);
         scatter('tuft', 50, 4, 20, 0.6, 1.2); scatter('cloud', 8, 60, 110, 0.8, 1.3);
-        (function () { var lh = new T.Group(); kit.add(lh, G.cyl(0.8, 1.1, 7, 12), '#ffffff', [0, 3.5, 0]); kit.add(lh, G.cyl(0.85, 0.95, 1.2, 12), '#d23a2a', [0, 4.6, 0]); kit.add(lh, G.sph(0.7, 10, 8), '#ffe9a0', [0, 7.6, 0], null, null, { emissive: '#ffd36a', emissiveIntensity: 1 }); lh.position.set(-14, 0, -30); group.add(lh); })();
+        (function () { var lh = new T.Group(); kit.add(lh, G.cyl(0.8, 1.1, 7, 12), '#ffffff', [0, 3.5, 0]); kit.add(lh, G.cyl(0.85, 0.95, 1.2, 12), '#d23a2a', [0, 4.6, 0]); kit.add(lh, G.sph(0.7, 10, 8), '#ffe9a0', [0, 7.6, 0], null, null, { emissive: '#ffd36a', emissiveIntensity: 3 }); lh.position.set(-14, 0, -30); group.add(lh); })();
         fx = { color: '#ffffff', size: 0.035, vy: 0.08, sway: 0.6, count: 140 }; break;
       case 'storm':
         scatter('stone', 24, 6, 40, 0.7, 1.4); scatter('tuft', 90, 4, 30, 0.6, 1.4); scatter('stormcloud', 18, 30, 90, 0.8, 1.5);
@@ -664,25 +779,42 @@
         fx = { color: '#c9e06a', size: 0.06, vy: 0.3, sway: 0.15, count: 160 }; break;
       case 'gloom':
         scatter('gloomtree', 50, 6, 45, 0.8, 1.5); scatter('grave', 24, 4, 25, 0.8, 1.3); scatter('lantern', 12, 4, 22, 0.9, 1.2);
-        (function () { var moon = new T.Mesh(G.sph(6, 16, 12), new T.MeshBasicMaterial({ color: '#e9e4ff', fog: false })); moon.position.set(30, 45, -110); group.add(moon); })();
+        (function () { var moon = new T.Mesh(G.sph(6, 16, 12), new T.MeshBasicMaterial({ color: new T.Color('#e9e4ff').multiplyScalar(2.2), fog: false })); moon.position.set(30, 45, -110); group.add(moon); })();
         fx = { color: '#d6ff7a', size: 0.05, vy: 0.05, sway: 0.7, count: 140, glow: true }; break;
       case 'citadel':
         scatter('tower', 12, 40, 55, 0.9, 1.2); scatter('wall', 22, 46, 50, 1, 1.2); scatter('brazier', 16, 5, 20, 0.9, 1.1); scatter('rock', 12, 6, 25, 0.5, 1);
         fx = { color: '#ffd36a', size: 0.04, vy: 0.15, sway: 0.4, count: 200, glow: true }; break;
     }
-    // drifting particles around the player (snow, embers, fireflies...)
+    // drifting particles around the player (snow, embers, fireflies...), soft round dots
     var N = fx.count, pos = new Float32Array(N * 3), seeds = new Float32Array(N);
     for (var k = 0; k < N; k++) { pos[k * 3] = (rnd() - 0.5) * 24; pos[k * 3 + 1] = rnd() * 6; pos[k * 3 + 2] = -rnd() * 26 + 4; seeds[k] = rnd() * 10; }
     var pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pos, 3));
-    var pts = new T.Points(pg, new T.PointsMaterial({ color: fx.color, size: fx.size, transparent: true, opacity: 0.9, depthWrite: false,
+    var pcol = new T.Color(fx.color); if (fx.glow) pcol.multiplyScalar(2.2);
+    var pts = new T.Points(pg, new T.PointsMaterial({ color: pcol, size: fx.size * 1.6, map: softDot(T), transparent: true, opacity: 0.95, depthWrite: false,
       blending: fx.glow ? T.AdditiveBlending : T.NormalBlending }));
     group.add(pts);
 
+    // ground mist: a few slow, soft layers of haze between the trees (fades out near you, so the lane stays clear)
+    var mists = [];
+    (tier === 'xr' ? [0.5] : [0.35, 0.9, 1.6]).forEach(function (y, n) {
+      var mm = new T.ShaderMaterial({ vertexShader: MIST_V, fragmentShader: MIST_F, transparent: true, depthWrite: false, fog: false,
+        uniforms: { color: { value: new T.Color(look.mist) }, amt: { value: look.mistAmt * (n === 2 ? 0.6 : 1) }, time: U.time, seed: { value: n * 3.7 } } });
+      var ms = new T.Mesh(new T.PlaneGeometry(240, 240), mm);
+      ms.rotation.x = -Math.PI / 2; ms.position.y = y; ms.renderOrder = 2;
+      group.add(ms); mists.push(ms);
+    });
+
     var bossSpot = new T.Vector3(0, 0, -16);
+    var flashT = 0;
     return {
-      group: group, hemi: hemi, sun: sun, bossSpot: bossSpot, fog: land.fog,
-      setAR: function (on) { sky.visible = ground.visible = path.visible = !on; group.children.forEach(function (c) { if (c.isInstancedMesh || (c.isMesh && c !== circle && c !== sky)) c.visible = !on; }); },
+      group: group, hemi: hemi, sun: sun, bossSpot: bossSpot, fog: land.fog, look: look, sunDir: sunDir, env: env ? env.texture : null,
+      path: path, refl: U,
+      setAR: function (on) {
+        sky.visible = ground.visible = path.visible = !on;
+        group.children.forEach(function (c) { if (c.isInstancedMesh || (c.isMesh && c !== circle && c !== sky)) c.visible = !on; });
+      },
       update: function (dt, t) {
+        U.time.value = t;
         var a = pg.attributes.position.array;
         for (var i = 0; i < N; i++) {
           var j = i * 3;
@@ -691,7 +823,16 @@
           if (a[j + 1] > 6) a[j + 1] = 0; if (a[j + 1] < 0) a[j + 1] = 6;
         }
         pg.attributes.position.needsUpdate = true;
-        if (flash) hemi.intensity = (Math.sin(t * 0.37) > 0.995 || Math.sin(t * 0.53 + 1) > 0.997) ? 2.6 : 1.0;
+        if (flash) {   // lightning: a flicker of bright sky light
+          if (flashT <= 0 && (Math.sin(t * 0.37) > 0.995 || Math.sin(t * 0.53 + 1) > 0.997)) flashT = 0.32;
+          flashT = Math.max(0, flashT - dt);
+          var f = flashT > 0 ? (Math.sin(flashT * 60) > 0 ? 1 : 0.4) * (flashT / 0.32) : 0;
+          hemi.intensity = look.hemi + f * 3.2; sky.material.uniforms.glow.value = look.glow + f * 6;
+        }
+      },
+      dispose: function () {
+        if (env) env.dispose();   // (geometries are shared with the kit's cache, so they stay)
+        [sky, path].concat(mists).forEach(function (o) { o.material.dispose(); });
       }
     };
   };

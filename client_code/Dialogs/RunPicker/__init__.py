@@ -14,6 +14,15 @@ def open_picker(minutes=20):
         router.go("play", plan["steps"][0]["tid"])
 
 
+
+def _ask(fn, *args) -> dict:
+    """The server's reply as a plain dict (so the type checker doesn't guess its values from one branch)."""
+    return anvil.server.call_s(fn, *args)
+
+
+def _offline(message) -> dict:
+    return {"ok": False, "error": message}
+
 class RunPicker(RunPickerTemplate):
     """Journey / Workout -> "Start a workout run": pick 10, 20 or 30 minutes and see the planned battles
     (Game.plan_run). Closes with the plan when the player presses Start, else None."""
@@ -47,9 +56,9 @@ class RunPicker(RunPickerTemplate):
         self.loading_box.visible = True
         self.start_button.enabled = False
         try:
-            r = anvil.server.call_s("plan_run", minutes)
+            r = _ask("plan_run", minutes)
         except anvil.server.AppOfflineError:
-            r = {"ok": False, "error": "You seem to be offline. Check your connection and try again."}
+            r = _offline("You seem to be offline. Check your connection and try again.")
         self.loading_box.visible = False
         if not (isinstance(r, dict) and r.get("ok")) or not r.get("steps"):
             self.message.text = (r or {}).get("error") or "The route couldn't be planned. Try again in a moment."
