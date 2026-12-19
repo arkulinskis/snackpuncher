@@ -394,11 +394,8 @@ html.ui-dark .lp-title h1 { text-shadow: 0 3px 0 #13100b, 0 6px 0 rgba(0, 0, 0, 
 .lp-cta { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .lp-cta .ui-btn.primary { animation: lp-ready 2.4s ease-in-out infinite; }
 @keyframes lp-ready { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.05); } 90% { transform: scale(.98); } }
-.lp-proof { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: .86rem; font-weight: 700; }
-.lp-proof span { display: inline-flex; gap: 6px; align-items: center; padding: 5px 11px; border-radius: 999px; background: rgba(255, 250, 240, .7); border: 1px solid var(--c-line); }
-html.ui-dark .lp-proof span { background: rgba(28, 22, 16, .55); }
-.lp-proof .ui-ic { color: var(--c-brand); }
-.lp-title .lp-note { margin: 10px auto 0; font-size: .86rem; color: var(--c-muted); }
+.lp-proof { margin: 24px auto 0; font-size: .9rem; font-weight: 700; color: var(--c-ink); }
+.lp-title .lp-note { margin: 4px auto 0; font-size: .86rem; color: var(--c-muted); }
 .lp-art.lp-scene { position: relative; z-index: 1; margin-top: -70px; pointer-events: none; }
 .lp-art.lp-scene svg { width: 100%; height: clamp(210px, 24vw, 330px); filter: none; }
 .lp-art .wob { transform-box: fill-box; transform-origin: 50% 90% !important; }
@@ -460,6 +457,8 @@ html.ui-dark .lp-art .skyf { fill: #27304d; } html.ui-dark .lp-art .hill1 { fill
   border: 3px solid #c48d26; box-shadow: var(--shadow-lg); }
 .lp-band h2 { color: #fffaf0 !important; margin: 0 0 6px; }
 .lp-band p { margin: 0; opacity: .88; }
+/* on the green band the one button turns cream, so it still reads as the main action */
+.lp-band .ui-btn.primary { background: #fffaf0; border-color: #fffaf0; color: #22562c; }
 @media (max-width: 920px) { .lp-lands { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lp-moves { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
   .lp-title { padding-top: 30px; background: linear-gradient(#cfe8f2, #e9f1df 70%, var(--c-bg)); }
@@ -700,6 +699,22 @@ html.ui-dark .vl-scene .hill { background: #3f5a33; }
 .pl-go { display: grid; gap: 10px; margin-top: 18px; }
 .pl-go .ui-btn { width: 100%; }
 .pl-go .ui-btn small { font-weight: 600; opacity: .8; }
+/* the battle menu's ways to play (2026-12-19): one list, the same row for each; the first one is the main action */
+.pl-modes { display: grid; gap: 8px; }
+.pl-mode { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left;
+  padding: 12px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--c-line); background: var(--c-surface-2); color: var(--c-ink);
+  font: inherit; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out); }
+.pl-mode:hover { border-color: var(--c-brand); }
+.pl-mode:active { transform: scale(.985); }
+.pl-mode:focus-visible { outline: 3px solid var(--c-brand); outline-offset: 2px; }
+.pl-mode-ic { font-size: 1.5rem; line-height: 1; }
+.pl-mode-tx { display: grid; gap: 2px; }
+.pl-mode-tx b { font-weight: 800; font-size: 1.02rem; }
+.pl-mode-tx small { font-size: .86rem; color: var(--c-muted); line-height: 1.35; }
+.pl-mode-go { font-weight: 800; color: var(--c-muted); }
+.pl-mode.main { background: var(--c-brand); border-color: var(--c-brand); color: var(--c-brand-ink); }
+.pl-mode.main small, .pl-mode.main .pl-mode-go { color: var(--c-brand-ink); opacity: .85; }
+.pl-mode.main:hover { filter: brightness(1.06); }
 .pl-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 14px; }
 .pl-note { font-size: .9rem; color: var(--c-muted); margin: 12px 0 0; }
 .pl-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 4px; }
@@ -762,18 +777,24 @@ html.ui-dark .vl-scene .hill { background: #3f5a33; }
 .pl-run-done .em { font-size: 2rem; flex: none; }
 .pl-run-done > div { flex: 1 1 220px; display: grid; gap: 3px; }
 .pl-run-done span { font-size: .9rem; color: var(--c-muted); }
-.sp-handoff { border: 1.5px solid var(--c-gold); background: var(--c-gold-soft); border-radius: 10px; padding: 14px 16px; text-align: left; color: var(--c-ink); }
+/* "Got a Quest?": one quiet line that folds open to the address and the two buttons */
+.sp-handoff { border: 1px solid var(--c-line); background: var(--c-surface); border-radius: 10px; text-align: left; color: var(--c-ink); }
 .sp-handoff.in-panel { margin-top: 14px; }
 .sp-handoff.is-hidden { display: none; }
-.sp-ho-top { display: flex; gap: 10px; align-items: center; }
-.sp-ho-top > div { display: grid; gap: 1px; }
+.sp-ho-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 10px 14px; cursor: pointer; list-style: none; border-radius: 10px;
+  transition: background-color var(--dur-fast) var(--ease-out); }
+.sp-ho-top::-webkit-details-marker { display: none; }
+.sp-ho-top::after { content: "+"; margin-left: auto; font-weight: 800; color: var(--c-muted); }
+.sp-handoff[open] .sp-ho-top::after { content: "−"; }
+.sp-ho-top:hover { background: var(--c-surface-2); }
 .sp-ho-top span:not(.sp-ho-em) { font-size: .88rem; color: var(--c-muted); }
-.sp-ho-em { font-size: 1.7rem; line-height: 1; }
-.sp-ho-addr { font: 700 clamp(1.15rem, 4.6vw, 1.55rem)/1.2 var(--font-display); margin: 10px 0; overflow-wrap: anywhere; user-select: all; }
+.sp-ho-em { font-size: 1.1rem; line-height: 1; align-self: center; }
+.sp-ho-body { padding: 0 14px 14px; }
+.sp-ho-addr { font: 700 clamp(1.15rem, 4.6vw, 1.55rem)/1.2 var(--font-display); margin: 4px 0 10px; overflow-wrap: anywhere; user-select: all; }
 .sp-ho-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .sp-ho-btns > * { flex: 1 1 150px; }
 .sp-ho-note { margin: 10px 0 0; font-size: .86rem; color: var(--c-muted); }
-.lp-title .sp-handoff { width: min(100%, 520px); margin: 18px auto 0; background: color-mix(in srgb, var(--c-gold-soft) 88%, transparent); }
+.lp-title .sp-handoff { width: min(100%, 420px); margin: 16px auto 0; background: color-mix(in srgb, var(--c-surface) 82%, transparent); }
 @media (max-width: 420px) {
   .pl-go-two { grid-template-columns: 1fr; }
   .pl-runbar { flex-wrap: wrap; }

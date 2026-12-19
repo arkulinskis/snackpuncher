@@ -908,7 +908,7 @@
         '<div class="pl-cd-txt"><b>' + (sweat ? '💦 Sweat break' : '🌬️ Breathe') + '</b>' +
         '<span>' + (sweat ? 'Lift the headset and wipe the face pad (or towel off). Sip some water.' : 'Shake out your arms. In through the nose, out through the mouth.') + '</span>' +
         '<span class="pl-cd-next">Next: ' + esc(nx.emoji + ' ' + nx.name) + ' · battle ' + (live.i + 1) + ' of ' + run.n + '</span></div>' +
-        '<div class="pl-cd-btns"><button type="button" class="ui-btn sm" data-cd-pause>❚❚ Pause</button>' +
+        '<div class="pl-cd-btns"><button type="button" class="ui-btn ghost sm" data-cd-pause>❚❚ Pause</button>' +
         '<button type="button" class="ui-btn primary sm" data-cd-skip>Start now ▶</button></div></div>';
     }
     function stopCountdown() { clearInterval(cdT); cdT = null; cd = null; }
@@ -965,7 +965,7 @@
           if (!box || hl !== mine) return;
           if (!clip) { box.innerHTML = '<p class="muted">No highlight this time: land a few combos and there will be one.</p>'; return; }
           var ext = /mp4/.test(clip.type) ? 'mp4' : 'webm';
-          box.innerHTML = '<div class="pl-hl-head"><b>🎬 Highlight: ' + clip.combo + ' combo</b><a class="ui-btn sm" data-hl-save href="' + clip.url + '" download="snackpuncher-highlight.' + ext + '">Save video</a></div>' +
+          box.innerHTML = '<div class="pl-hl-head"><b>🎬 Highlight: ' + clip.combo + ' combo</b><a class="ui-btn ghost sm" data-hl-save href="' + clip.url + '" download="snackpuncher-highlight.' + ext + '">Save video</a></div>' +
             '<video src="' + clip.url + '" controls muted playsinline loop autoplay aria-label="Highlight replay of your best combo"></video>' +
             '<p class="pl-note">Kept on this device only, and gone when you leave this page unless you save it.</p>';
         }, function (e) {
@@ -1003,7 +1003,7 @@
         '<div class="pl-go">' +
         (r.guest ? '<a class="ui-btn primary lg" href="#auth/signup" data-go="auth/signup">Sign up and start the journey</a>' : '') +
         (canNext && !r.guest ? '<button class="ui-btn primary lg" data-next>Onward: ' + esc(SP.terr(next).t.name) + ' ▶</button>' : '') +
-        '<button class="ui-btn lg" data-again>' + (fol ? '↻ Follow again' : '↻ Fight again') + '</button>' +
+        '<button class="ui-btn ' + ((canNext && !r.guest) || r.guest ? 'ghost' : 'primary') + ' lg" data-again>' + (fol ? '↻ Follow again' : '↻ Fight again') + '</button>' +
         '<a class="ui-btn ghost" href="#journey" data-go="' + (ctx.me ? 'journey' : 'landing') + '">' + (ctx.me ? '⌂ Back to the map' : 'Back to the front page') + '</a></div></div>';
       if (sceneKey) SP.markScene(sceneKey);
       panelWrap.scrollTop = 0;
@@ -1287,7 +1287,7 @@
       if (fromXR || mode !== 'flat') return;
       panelWrap.hidden = false;
       panelWrap.innerHTML = '<div class="pl-panel" style="text-align:center"><h2>Paused</h2><p class="muted">Catch your breath. The snacks will wait.</p>' +
-        '<div class="pl-go"><button class="ui-btn primary lg" data-resume>▶ Keep fighting</button><button class="ui-btn" data-restart>↻ Start over</button>' +
+        '<div class="pl-go"><button class="ui-btn primary lg" data-resume>▶ Keep fighting</button><button class="ui-btn ghost" data-restart>↻ Start over</button>' +
         '<button class="ui-btn ghost" data-quitbattle>⌂ Leave the battle</button></div></div>';
     }
     function resume() {
@@ -1315,14 +1315,29 @@
           '<span>' + esc(rs.step.why) + (rs.left ? ' · about ' + Math.max(1, Math.round((rs.left + rs.step.seconds) / 60)) + ' min to go' : ' · the last one!') + '</span></div>' +
           '<button type="button" class="ui-btn ghost sm" data-endrun>End run</button></div>'
         : (ended && ended.finished ? '<div class="pl-runbar done"><div><b>🏁 Your workout run is complete</b><span>Nicely done.</span></div>' +
-          '<a class="ui-btn sm" href="#workout/run" data-go="workout/run">Summary</a></div>' : '');
+          '<a class="ui-btn ghost sm" href="#workout/run" data-go="workout/run">Summary</a></div>' : '');
       var hand = SP.questLink('#play/' + tid);
-      var handoff = xr.vr ? '' : '<div class="sp-handoff in-panel" data-handoff><div class="sp-ho-top"><span class="sp-ho-em" aria-hidden="true">🥽</span>' +
-        '<div><b>Got a Quest?</b><span>Fight this battle in your headset</span></div></div>' +
+      var handoff = xr.vr ? '' : '<details class="sp-handoff in-panel" data-handoff><summary class="sp-ho-top"><span class="sp-ho-em" aria-hidden="true">🥽</span>' +
+        '<b>Got a Quest?</b><span>Fight this battle in your headset</span></summary><div class="sp-ho-body">' +
         '<div class="sp-ho-addr" translate="no">' + esc(hand.host) + '</div>' +
-        '<div class="sp-ho-btns"><a class="ui-btn gold" href="' + esc(hand.send) + '" target="_blank" rel="noopener" data-send-quest>Send to my Quest</a>' +
-        '<button type="button" class="ui-btn" data-copy="' + esc(hand.url) + '">Copy link</button></div>' +
-        '<p class="sp-ho-note">Sign in with Google on the headset: your journey follows you.</p></div>';
+        '<div class="sp-ho-btns"><a class="ui-btn primary" href="' + esc(hand.send) + '" target="_blank" rel="noopener" data-send-quest>Send to my Quest</a>' +
+        '<button type="button" class="ui-btn ghost" data-copy="' + esc(hand.url) + '">Copy link</button></div>' +
+        '<p class="sp-ho-note">Sign in with Google on the headset: your journey follows you.</p></div></details>';
+      /* how to play: one list, every row the same shape; only the first (the best way on this device) is filled in */
+      var modes = [];
+      if (xr.vr) modes.push(['data-xr="vr"', '🥽', 'Enter VR', 'Fight in your headset. Clear about 2 × 2 m and tighten the wrist straps.']);
+      if (xr.ar) modes.push(['data-xr="ar"', '🏠', 'VR with passthrough', 'The snacks come at you in your own room.']);
+      modes.push(['data-cam', '📷', 'Box with your camera', 'No headset: stand about 2 m back and really punch, duck and lean. Your picture never leaves this device.']);
+      modes.push(['data-flat', '🖥️', 'Play on this screen', 'Tap or click the snacks, drag for uppercuts, hammer fists and hooks. ←/→ lean, ↓ duck, space blocks.']);
+      modes.push(['data-follow', '🧍', 'Follow along', 'Shadowbox the callouts while the snacks punch themselves. A workout, not a win.']);
+      // a touch phone or tablet: tapping the snacks is the natural way in, so it goes first
+      if (!xr.vr && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) modes.unshift(modes.splice(modes.findIndex(function (m) { return m[0] === 'data-flat'; }), 1)[0]);
+      if (!xr.vr && ctx.me && SP.phoneSupported && SP.phoneSupported())
+        modes.push(['data-phone', '📱', phone && phone.connected ? 'Phone connected' : 'Phone as a punch sensor', phone && phone.connected ? 'Punches count from your phone. Tap to see it or disconnect.' : 'Hold your phone in your punching hand; it feels every punch.']);
+      var modesHtml = '<div class="ui-divider">How do you want to play?</div><div class="pl-modes">' + modes.map(function (m, i) {
+        return '<button type="button" class="pl-mode' + (i === 0 ? ' main' : '') + '" ' + m[0] + '><span class="pl-mode-ic" aria-hidden="true">' + m[1] + '</span>' +
+          '<span class="pl-mode-tx"><b>' + m[2] + '</b><small>' + m[3] + '</small></span><span class="pl-mode-go" aria-hidden="true">→</span></button>';
+      }).join('') + '</div>';
       panelWrap.innerHTML = '<div class="pl-panel" data-menu-panel>' + runBar +
         '<div class="pl-top"><a class="ui-btn ghost sm" href="#journey" data-go="' + (ctx.me ? 'journey' : 'landing') + '">← ' + (ctx.me ? 'Map' : 'Back') + '</a>' +
         (best ? SP.stars(best.stars) : '') + '</div>' +
@@ -1348,17 +1363,7 @@
           return '<button type="button" data-int="' + k + '" class="' + (st.intensity === k ? 'on' : '') + '">' + content.intensity[k].name + '</button>';
         }).join('') + '</div><label class="ui-check"><input type="checkbox" data-seated' + (st.seated ? ' checked' : '') + '> Seated (no ducks or lunges)</label>' +
           (coach.supported ? '<label class="ui-check" title="Spoken callouts in follow-along and camera mode"><input type="checkbox" data-coach' + (coach.on() ? ' checked' : '') + '> 🗣️ Coach voice</label>' : '') + '</div>' +
-        '<div class="pl-go">' +
-        (xr.vr ? '<button class="ui-btn gold lg" data-xr="vr">🥽 Enter VR</button>' : '') +
-        (xr.ar ? '<button class="ui-btn lg" data-xr="ar">🏠 VR with passthrough <small>(see your room)</small></button>' : '') +
-        '<button class="ui-btn ' + (xr.vr ? '' : 'gold') + ' lg" data-cam title="Your webcam watches your fists, ducks, leans and guard">📷 Box with your camera <small>(no headset)</small></button>' +
-        '<div class="pl-go-two"><button class="ui-btn ' + (xr.vr ? '' : 'primary') + ' lg" data-flat>🖥️ Play on this screen</button>' +
-          '<button class="ui-btn lg" data-follow title="The snacks punch themselves to the music; big callouts tell you what to throw, and you shadowbox">🧍 Follow along</button></div>' +
-        (!xr.vr && ctx.me && SP.phoneSupported && SP.phoneSupported() ? '<button type="button" class="ui-btn ' + (phone && phone.connected ? 'primary' : 'ghost') + ' sm pl-phone-btn" data-phone>' +
-          (phone && phone.connected ? '📱 Phone connected: punches count from it' : '📱 Use your phone as a punch sensor') + '</button>' : '') + '</div>' +
-        '<p class="pl-note">' + (xr.vr ? '🛡️ Clear about 2 × 2 m around you, tighten the wrist straps, and keep water nearby.'
-          : '<b>Camera</b>: stand about 2 m back and really punch, duck and lean; the picture never leaves your device. <b>On this screen</b>: click or tap the snacks; drag up, down or sideways for uppercuts, hammer fists and hooks; ←/→ lean, ↓ duck, space blocks. <b>Follow along</b>: shadowbox the callouts. It counts as a workout, not a win.') + '</p>' +
-        handoff + '</div>';
+        modesHtml + handoff + '</div>';
       panelWrap.scrollTop = 0;
     }
     function saveQuick(change) {
@@ -1485,7 +1490,7 @@
         '<p class="pl-cam-why" data-phone-why role="status" aria-live="polite">' + (live ? 'Phone connected. Throw a punch to test it.' : 'Making a pairing code…') + '</p>' +
         '<p class="pl-note">Both devices on the same Wi-Fi works best. The code works once, for 10 minutes. Punches go straight from the phone to this screen.</p>' +
         '<div class="pl-go"><div class="pl-go-two"><button type="button" class="ui-btn ghost" data-cam-cancel>← Back</button>' +
-        '<button type="button" class="ui-btn gold" data-flat data-phone-ready' + (live ? '' : ' hidden') + '>▶ Play with the phone</button></div>' +
+        '<button type="button" class="ui-btn primary" data-flat data-phone-ready' + (live ? '' : ' hidden') + '>▶ Play with the phone</button></div>' +
         (live ? '<button type="button" class="ui-btn ghost sm" data-phone-off>Disconnect the phone</button>' : '') + '</div></div>';
       panelWrap.scrollTop = 0;
       if (live) return;

@@ -132,13 +132,13 @@
       '<div class="ph-card" data-pair><h1>📱 Phone punch sensor</h1>' +
       '<p class="muted">Hold your phone firmly in your punching hand and box in front of the TV. The TV shows a 6-letter code: type it here.</p>' +
       '<label class="ui-field"><span>Pairing code</span><input data-code inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" value="' + esc(preset) + '" aria-describedby="ph-why"></label>' +
-      '<button type="button" class="ui-btn gold lg" data-connect>Connect</button>' +
+      '<button type="button" class="ui-btn primary lg" data-connect>Connect</button>' +
       '<p class="ph-why" id="ph-why" data-why role="status" aria-live="polite"></p>' +
       '<p class="pl-note">🛡️ Use a wrist strap or a firm grip, and keep clear of the TV and anyone nearby. Nothing you do here is uploaded: punches go straight to your TV.</p></div>' +
       '<div class="ph-live" data-live hidden><div class="ph-big" data-big aria-live="polite">🥊</div>' +
       '<p class="ph-count"><b data-sent>0</b> punches sent · <b data-hits>0</b> hits</p>' +
       '<p class="muted" data-livewhy>Connected. Start the battle on the TV and punch!</p>' +
-      '<button type="button" class="ui-btn" data-test-punch>Test: send a punch</button>' +
+      '<button type="button" class="ui-btn ghost" data-test-punch>Test: send a punch</button>' +
       '<button type="button" class="ui-btn ghost" data-disconnect>Disconnect</button></div></div>';
     var $ = function (s) { return view.querySelector(s); };
     function why(t, bad) { var el = $('[data-why]'); el.textContent = t || ''; el.classList.toggle('bad', !!bad); }

@@ -396,15 +396,15 @@ native_deps:
     <!-- Prepsto feedback panel: every "Submit feedback" link and button opens it (it is the only feedback channel). No floating button, no cookies, nothing loads until it is opened. Codes: APP_MAKER/prepsto-links.json -->
     <script src="https://prepsto.com/_/theme/widget.js" data-prepsto="j9t8eqs" data-button="false" data-label="Submit feedback" async></script>
     <link rel="stylesheet" href="_/theme/icons.css?v=8f508d76cd">
-    <link rel="stylesheet" href="_/theme/app.css?v=0fbb999549">
+    <link rel="stylesheet" href="_/theme/app.css?v=4c070181c1">
     <script src="_/theme/app-kit.js?v=7393915faa"></script>
     <script src="_/theme/sp-kit.js?v=8596a3f96d"></script>
     <script src="_/theme/sp.js?v=7b0e9342c0"></script>
     <script src="_/theme/ark-music.js?v=cf4e0878da"></script>
     <script src="_/theme/sp-fx.js?v=aa570c9a28"></script>
     <script src="_/theme/sp-cam.js?v=89b57f440f"></script>
-    <script src="_/theme/sp-phone.js?v=94f817d7df"></script>
-    <script src="_/theme/sp-play.js?v=c60ec3fbf2"></script>
+    <script src="_/theme/sp-phone.js?v=2f1f8a3450"></script>
+    <script src="_/theme/sp-play.js?v=af6fc02c29"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'
