@@ -38,7 +38,10 @@ workout ledger keeps score. Built on [Anvil](https://anvil.works) and three.js.
   leaning, both fists by the face (block) and both fists above the head (Spice Rage) play the battle. A full-screen
   **camera layer** over the game shows your camera picture as a faint ghost (Hidden/Faint/Clear in camera tuning) and
   your arms as lines with a green ball for the left fist and a red one for the right (no torso; a gold ring bursts
-  from a fist when its punch counts), so you see your fists among the snacks; "Can't see you" appears when you leave the frame
+  from a fist when its punch counts), so you see your fists among the snacks. Once you're calibrated the layer is
+  placed in the game's own space, so a fist ball covers a snack exactly when the game counts it as on it. Camera mode
+  is forgiving: snacks are 1.6x bigger, the timing and reach windows are wider, a swing read the wrong way still
+  counts, and straight jabs towards the camera are read from two depth estimates; "Can't see you" appears when you leave the frame
   (pauses after 4 s). Counts as a real fight (stars, treasures). Workout runs continue in camera mode.
   Extras (2026-12-18): a **hand-speed meter** (each punch in km/h on the HUD, the battle's fastest and average in the
   results, your record kept in this browser), **camera tuning** in the get-in-position panel (punch sensitivity

@@ -7,6 +7,7 @@
   'use strict';
   var esc = UI.esc;
   var Z_HIT = -0.55, TRAVEL = 14;
+  var CAM_BIG = 1.6;   // camera mode: snacks this much bigger (the user found them too small to aim at, 2026-12-18)
   var TIPS = ['Breathe out on every punch.', 'Keep your guard up between punches.', 'Turn your hips into hooks.', 'Soft knees: it saves your back.',
     'Drink some water between battles.', 'Shake out your arms when you rest.', 'Squat with your back straight, knees over toes.'];
   var POS = {  // [x, y] relative to your centre and head height; s = -1 left, +1 right
@@ -495,6 +496,7 @@
         o.dirName = dirOf(ev.move, s); o.dir = o.dirName ? DIRV[o.dirName] : [0, 0, -1];
         o.r = ev.move === 'lunge' ? 0.2 : 0.17;
         var f = kit.food(ev.enemy); f.scale.setScalar(1.05); g.add(f); o.food = f;
+        if (B.cam) { o.big = CAM_BIG; g.scale.setScalar(CAM_BIG); }   // camera mode: bigger snacks, easier to see and to reach
         var mk = kit.marker(ev.move, ev.hand, o.dirName); mk.position.z = 0.02; g.add(mk);
       } else if (ev.move === 'duck') {
         o.x = cal.x; o.y = cal.h - 0.06; o.arrZ = cal.z - 0.1;
@@ -614,7 +616,7 @@
         var z = o.arrZ - (o.t - t) * B.speed;
         if (o.done && !o.missed && !SP.isBody(o.move)) {  // popped: grow and vanish
           var k = (t - o.hitAt) / 0.18;
-          o.obj.scale.setScalar(1 + k * 0.6); o.obj.visible = k < 1;
+          o.obj.scale.setScalar((o.big || 1) * (1 + k * 0.6)); o.obj.visible = k < 1;
           if (k > 1) { scene.remove(o.obj); B.live.splice(i, 1); }
           continue;
         }
@@ -693,10 +695,11 @@
         B.live.forEach(function (o) {
           if (o.done || SP.isBody(o.move)) return;
           var dtm = o.t - tl;
-          if (dtm > 0.55 || dtm < -0.38) return;
+          if (dtm > 0.65 || dtm < -0.45) return;
+          // generous: the webcam's idea of where a fist is drifts, so place only breaks ties between snacks due together
           var d = Math.hypot(p.x - (o.x - cal.x), p.y - (o.y - cal.h));
-          if (d > 0.45) return;
-          var sc = Math.abs(dtm) * 1.2 + d + (o.hand !== 'A' && o.hand !== p.hand ? 0.25 : 0);
+          if (d > 0.8) return;
+          var sc = Math.abs(dtm) * 1.2 + d * 0.5 + (o.hand !== 'A' && o.hand !== p.hand ? 0.25 : 0);
           if (sc < bestS) { bestS = sc; best = o; }
         });
         if (!best) {   // a swing at nothing: the glove still moves
@@ -704,7 +707,8 @@
           return;
         }
         var q;
-        if (best.dirName) { var dv = DIRV[best.dirName], sp = Math.hypot(p.vx, p.vy) || 1; q = p.dir ? Math.max(0, (p.vx * dv[0] + p.vy * dv[1]) / sp) : 0.15; }
+        // a swing the camera read the wrong way (or as a straight punch) still counts as a hit, just not a perfect one
+        if (best.dirName) { var dv = DIRV[best.dirName], sp = Math.hypot(p.vx, p.vy) || 1; q = p.dir ? Math.max(0.45, (p.vx * dv[0] + p.vy * dv[1]) / sp) : 0.6; }
         else q = p.dir === null ? 1 : 0.8;
         flatPunch(gi, best.obj.position);
         scoreHit(best, { hand: p.hand }, q, p.power);
@@ -1496,9 +1500,17 @@
         phoneStatus('error', e.message || 'Couldn\'t make a pairing code.');
       });
     }
+    /* the camera layer in game space: mx metres right / my up of your neutral head, at the distance where snacks are
+       hit, projected through the game camera (which itself follows your ducks and leans) to layer pixels */
+    function layProject(mx, my) {
+      var lay = $('[data-camlay]'), r = cv.getBoundingClientRect();
+      tmpV.set(cal.x + mx, cal.h + my, cal.z + Z_HIT).project(camera);
+      if (tmpV.z > 1 || !r.width) return null;
+      return [(tmpV.x + 1) / 2 * lay.width, (1 - tmpV.y) / 2 * lay.height];
+    }
     function stepCamPlay(dt) {
       if (!B || !B.cam || !cam) return;
-      if ((pipTick += dt) > 1 / 30) { pipTick = 0; cam.overlay($('[data-camlay]'), picA == null ? PICS.faint : picA); }
+      if ((pipTick += dt) > 1 / 30) { pipTick = 0; cam.overlay($('[data-camlay]'), picA == null ? PICS.faint : picA, layProject); }
       var lost = !cam.seen && cam.lostFor > 0.8 && (state === 'battle' || state === 'flurry');
       var el = $('[data-lost]'); if (el.hidden === lost) el.hidden = !lost;
       if (state === 'battle' && !cam.seen && cam.lostFor > 4 && !(test && test.autoplay)) { pause(); el.hidden = true; }
@@ -1620,7 +1632,7 @@
       }
     });
     window.SP_GAME = { state: function () { return state; }, battle: function () { return B; }, mode: function () { return mode; },
-      cam: function () { return cam; }, gfx: function () { return tier; }, playMode: function () { return playMode; },
+      cam: function () { return cam; }, layProject: layProject, gfx: function () { return tier; }, playMode: function () { return playMode; },
       phone: function () { return phone; }, highlight: function () { return hl; }, coach: function () { return coach; },
       // preview the in-headset cards on a flat screen (tests and design checks)
       vrPreview: function (what) { panelWrap.hidden = true; state = 'preview'; stepFlat(0); if (what === 'story') vrStory('arrive-meadow', function () {}); else vrStartCard(); } };

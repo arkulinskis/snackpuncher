@@ -62,6 +62,17 @@
       else if (drawn(0.5, 0.75)) bad.push('camera layer: torso drawn');
       else log.push('ok   camera layer: arms and fists over the game, no torso (' + lay.width + 'x' + lay.height + ')');
     }
+    // the layer is in game space: the left fist ball sits where the judge places the left fist; snacks are bigger
+    {
+      const lay = $('[data-camlay]'), h = window.SP_GAME.cam().hands.L, pt = window.SP_GAME.layProject(h.x, h.y);
+      const px = pt && lay.getContext('2d').getImageData(Math.round(pt[0]), Math.round(pt[1]), 1, 1).data;
+      if (!px || !(px[1] > 150 && px[0] < 120)) bad.push('camera layer: left fist not drawn where the game puts it (' + (px ? Array.from(px).join(',') : 'off screen') + ')');
+      else log.push('ok   camera layer lines up with the game: left fist ball at the judged spot');
+      await until(() => window.SP_GAME.battle().live.some((o) => o.food && !o.done), 'a snack in flight', 15000);
+      const sn = window.SP_GAME.battle().live.find((o) => o.food && !o.done);
+      if (Math.abs(sn.obj.scale.x - 1.6) > 0.01) bad.push('camera mode snack scale ' + sn.obj.scale.x);
+      else log.push('ok   camera mode snacks 1.6x bigger');
+    }
     const cam = window.SP_GAME.cam();
     // duck 30 cm (in picture units the shoulders are 0.2 apart = 0.38 m)
     feed({ duck: 0.3 * 0.2 / 0.38 });

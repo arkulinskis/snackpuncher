@@ -402,9 +402,9 @@ native_deps:
     <script src="_/theme/sp.js?v=7b0e9342c0"></script>
     <script src="_/theme/ark-music.js?v=cf4e0878da"></script>
     <script src="_/theme/sp-fx.js?v=aa570c9a28"></script>
-    <script src="_/theme/sp-cam.js?v=aa2c870735"></script>
+    <script src="_/theme/sp-cam.js?v=89b57f440f"></script>
     <script src="_/theme/sp-phone.js?v=94f817d7df"></script>
-    <script src="_/theme/sp-play.js?v=3f51f26157"></script>
+    <script src="_/theme/sp-play.js?v=c60ec3fbf2"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'

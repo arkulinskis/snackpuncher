@@ -69,7 +69,7 @@
     var tr = { seen: false, lostFor: 0, ready: false, hands: hands, fake: fake };
     var TH = PUNCH_SPEED;
     tr.setSensitivity = function (k) { TH = SP.CAM_SENS[k] || PUNCH_SPEED; };
-    function mkHand(h) { return { hand: h, x: 0, y: 0, rx: 0, ry: 0, ext: 0, vx: 0, vy: 0, vext: 0, t: 0, has: false, armed: true, last: -9, lastDir: null, peak: null }; }
+    function mkHand(h) { return { hand: h, x: 0, y: 0, rx: 0, ry: 0, ext: 0, extI: 0, vx: 0, vy: 0, vext: 0, vextI: 0, t: 0, has: false, armed: true, last: -9, lastDir: null, peak: null }; }
 
     tr.start = function () {
       if (fake) { tr.ready = true; return Promise.resolve(tr); }
@@ -134,14 +134,19 @@
         // how far the fist reaches towards the camera: MediaPipe's world z (metres, smaller = nearer the camera)
         var ext = 0;
         if (wl && wl[wi] && wl[si]) ext = Math.max(0, Math.min(1, ((wl[si].z - wl[wi].z) - 0.1) / 0.38));
+        // a second opinion: the picture landmarks' own depth (same scale as x), in shoulder widths. Webcams see a
+        // straight jab mostly as depth, which the world z alone often underreads (the user found jabs missed, 2026-12-18)
+        var extI = 0;
+        if (lm[wi].z != null && lm[si].z != null) extI = Math.max(0, Math.min(1.2, ((lm[si].z - lm[wi].z) * aspect / swEma - 0.25) * 0.6));
         // speed is measured against your head, so ducking, leaning or standing up isn't a punch
         var rx = x - hx, ry = y - hy;
         if (g.has && tNow > g.t) {
           var dt = Math.max(0.016, tNow - g.t), a = 0.55;
           g.vx += ((rx - g.rx) / dt - g.vx) * a; g.vy += ((ry - g.ry) / dt - g.vy) * a;
           g.vext += (((ext - g.ext) * 0.38) / dt - g.vext) * a;
+          g.vextI += (((extI - g.extI) * 0.38) / dt - g.vextI) * a;
         }
-        g.x = x; g.y = y; g.rx = rx; g.ry = ry; g.ext = ext; g.t = tNow; g.has = true;
+        g.x = x; g.y = y; g.rx = rx; g.ry = ry; g.ext = ext; g.extI = extI; g.t = tNow; g.has = true;
         detect(g);
       });
     };
@@ -149,7 +154,7 @@
        Pulling the fist back after a swing (the opposite way, within 0.4 s) doesn't count. */
     var OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
     function detect(g) {
-      var across = Math.hypot(g.vx, g.vy), fwd = g.vext * 1.4;
+      var across = Math.hypot(g.vx, g.vy), fwd = Math.max(g.vext, g.vextI || 0) * 1.8;   // towards the camera counts a little extra
       var power = Math.max(across, fwd);
       if (!g.armed) { if (power < TH * 0.45) g.armed = true; return; }
       if (power >= TH && tNow - g.last > COOLDOWN) {
@@ -226,13 +231,27 @@
     /* overlay(canvas, alpha): the full-screen layer over the game (2026-12-18, the user's ask). Your camera picture is
        only a faint ghost (alpha 0 = none) and your arms are drawn as lines with a ball for each fist, no torso, so you
        see your fists among the snacks. The picture covers the screen like the game does, cropping at most a quarter of
-       its width so both hands stay in view on a phone held upright. */
-    tr.overlay = function (cv, alpha) {
+       its width so both hands stay in view on a phone held upright.
+       project(mx, my) -> [px, py] (optional, from the game): where a point mx metres right / my metres up of your
+       neutral head lands on screen at the snacks' hitting distance. Given that (and once calibrated), the picture and
+       the arms are placed in the game's own space, so a fist ball covers a snack exactly when the judge counts it as on
+       it, instead of wherever the webcam's framing happens to put you. */
+    tr.overlay = function (cv, alpha, project) {
       var x = cv.getContext('2d'), W = cv.width, H = cv.height;
       x.clearRect(0, 0, W, H);
       var dw = Math.min(Math.max(W, H * aspect), W * 1.35), dh = dw / aspect;
       if (dh < H) { dh = H; dw = dh * aspect; }
       var ox = (W - dw) / 2, oy = (H - dh) / 2;
+      if (project && cal && swEma) {
+        // image -> metres is linear (mx = ((1-u)*aspect - nx)*k, my = -(v - ny)*k); the game's projection at one depth
+        // is close to linear too, so three projected points give the picture's place and size on screen
+        var k = SHOULDER_M / swEma, o0 = project(0, 0), o1 = project(1, 0), o2 = project(0, 1);
+        if (o0 && o1 && o2) {
+          var ax = o1[0] - o0[0], ay = o0[1] - o2[1];
+          dw = ax * aspect * k; dh = ay * k;
+          ox = o0[0] - ax * cal.nx * k; oy = o0[1] - ay * cal.ny * k;   // so ox + (1-u)*dw = o0 + ax*mx, as pt() draws it
+        }
+      }
       if (alpha > 0 && video && video.readyState >= 2) {
         x.save(); x.globalAlpha = alpha; x.translate(ox + dw, oy); x.scale(-1, 1); x.drawImage(video, 0, 0, dw, dh); x.restore();
       }
