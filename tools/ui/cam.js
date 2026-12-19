@@ -52,6 +52,16 @@
     await until(() => window.SP_GAME.state() === 'battle', 'calibration to start the battle', 8000);
     if (window.SP_GAME.playMode() !== 'cam' || !window.SP_GAME.battle().cam) bad.push('battle did not start in camera mode');
     else log.push('ok   calibrated, battle started in camera mode');
+    // the camera layer over the game: shown, full size, and your arms drawn on it (no torso: the hips stay empty)
+    {
+      feed({}); await sleep(120);
+      const lay = $('[data-camlay]');
+      const drawn = (px, py) => { const d = lay.getContext('2d').getImageData(Math.round(px * lay.width), Math.round(py * lay.height), 1, 1).data; return d[3] > 0; };
+      if (!lay || lay.hidden || lay.width < 200) bad.push('camera layer not shown over the battle');
+      else if (!$('[data-camcal]') && !drawn(0.5, 0.5) && !drawn(0.46, 0.4) && !drawn(0.54, 0.4)) bad.push('camera layer: no fists drawn');
+      else if (drawn(0.5, 0.75)) bad.push('camera layer: torso drawn');
+      else log.push('ok   camera layer: arms and fists over the game, no torso (' + lay.width + 'x' + lay.height + ')');
+    }
     const cam = window.SP_GAME.cam();
     // duck 30 cm (in picture units the shoulders are 0.2 apart = 0.38 m)
     feed({ duck: 0.3 * 0.2 / 0.38 });

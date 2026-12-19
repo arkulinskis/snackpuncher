@@ -33,15 +33,17 @@ workout ledger keeps score. Built on [Anvil](https://anvil.works) and three.js.
   next / again / map. In VR the whole loop (start card, story, results, next territory) happens on punchable cards.
 - **Box with your camera (no headset)** (2026-12-18, `theme/assets/sp-cam.js`): the webcam + Google's MediaPipe Pose
   Landmarker (loaded from jsDelivr/Google only when chosen; frames never leave the browser) track your nose, shoulders
-  and wrists. A get-in-position panel (your picture with the skeleton, a progress ring) learns your neutral spot and
+  and wrists. A small get-in-position card (a progress ring, you already in the arena behind it) learns your neutral spot and
   shoulder width; then a real jab towards the camera, a swing up/down/sideways (uppercut, hammer fist, hook), ducking,
-  leaning, both fists by the face (block) and both fists above the head (Spice Rage) play the battle. Your gloves follow
-  your fists; a small picture-in-picture shows what the camera sees; "Can't see you" appears when you leave the frame
+  leaning, both fists by the face (block) and both fists above the head (Spice Rage) play the battle. A full-screen
+  **camera layer** over the game shows your camera picture as a faint ghost (Hidden/Faint/Clear in camera tuning) and
+  your arms as lines with a green ball for the left fist and a red one for the right (no torso; a gold ring bursts
+  from a fist when its punch counts), so you see your fists among the snacks; "Can't see you" appears when you leave the frame
   (pauses after 4 s). Counts as a real fight (stars, treasures). Workout runs continue in camera mode.
   Extras (2026-12-18): a **hand-speed meter** (each punch in km/h on the HUD, the battle's fastest and average in the
   results, your record kept in this browser), **camera tuning** in the get-in-position panel (punch sensitivity
   Firm/Normal/Easy, camera delay None/Some/Lots for slow webcams and dim rooms) and a **highlight replay** (a clip of
-  your best combo, the game with your camera picture in a corner, made in the browser, shown in the results with
+  your best combo, the game with your camera layer over it, made in the browser, shown in the results with
   Save video; never uploaded).
 - **Daily Gauntlet** (2026-12-18, Journey card): one battle a day (UTC), the same land and territory for every player
   and open whatever your progress (never a boss). The first clear of the day pays 40 sprouts plus 10 per streak day

@@ -14,6 +14,7 @@
      setSensitivity(k) 'firm' | 'normal' | 'easy' (SP.CAM_SENS)
      seen / lostFor   whether a body is in view, and for how long it hasn't been (seconds)
      draw(canvas)     the mirrored camera picture with your skeleton (green = left fist, red = right)
+     overlay(canvas, a)  full-screen layer over the game: a faint picture (alpha a) + your arms as lines and balls
      feed(lm, world, tMs)  hand landmarks in directly (tests use this with SP_TEST.cam = 'fake'; no camera, no model)
      stop()           camera off
    Units: image coordinates are made square (x times the aspect), divided by your shoulder width and scaled to an
@@ -220,6 +221,41 @@
       [[LW, '#4fb35f'], [RW, '#e2483a'], [NOSE, '#ffd36a']].forEach(function (d) {
         if (!lm[d[0]]) return;
         var p = pt(d[0]); x.fillStyle = d[1]; x.beginPath(); x.arc(p[0], p[1], Math.max(4, W / 34), 0, 6.2832); x.fill();
+      });
+    };
+    /* overlay(canvas, alpha): the full-screen layer over the game (2026-12-18, the user's ask). Your camera picture is
+       only a faint ghost (alpha 0 = none) and your arms are drawn as lines with a ball for each fist, no torso, so you
+       see your fists among the snacks. The picture covers the screen like the game does, cropping at most a quarter of
+       its width so both hands stay in view on a phone held upright. */
+    tr.overlay = function (cv, alpha) {
+      var x = cv.getContext('2d'), W = cv.width, H = cv.height;
+      x.clearRect(0, 0, W, H);
+      var dw = Math.min(Math.max(W, H * aspect), W * 1.35), dh = dw / aspect;
+      if (dh < H) { dh = H; dw = dh * aspect; }
+      var ox = (W - dw) / 2, oy = (H - dh) / 2;
+      if (alpha > 0 && video && video.readyState >= 2) {
+        x.save(); x.globalAlpha = alpha; x.translate(ox + dw, oy); x.scale(-1, 1); x.drawImage(video, 0, 0, dw, dh); x.restore();
+      }
+      if (!lm || !tr.seen) return;
+      function pt(i) { return [ox + (1 - lm[i].x) * dw, oy + lm[i].y * dh]; }
+      var u = Math.min(W, H);
+      [[LS, LE, LW, '#4fb35f', '#c9f2cf', 'L'], [RS, RE, RW, '#e2483a', '#ffd2cc', 'R']].forEach(function (a) {
+        if (!ok(a[2]) || !ok(a[1])) return;
+        var s = pt(a[0]), e = pt(a[1]), w = pt(a[2]);
+        x.lineCap = 'round'; x.lineJoin = 'round';
+        x.beginPath(); x.moveTo(s[0], s[1]); x.lineTo(e[0], e[1]); x.lineTo(w[0], w[1]);
+        x.strokeStyle = 'rgba(20,14,8,.55)'; x.lineWidth = u * 0.03; x.stroke();          // a dark edge so it reads on bright skies
+        x.strokeStyle = 'rgba(255,250,240,.9)'; x.lineWidth = u * 0.016; x.stroke();
+        x.beginPath(); x.arc(e[0], e[1], u * 0.014, 0, 6.2832); x.fillStyle = 'rgba(255,250,240,.9)'; x.fill();
+        var r = u * 0.036;
+        x.beginPath(); x.arc(w[0], w[1], r * 1.18, 0, 6.2832); x.fillStyle = 'rgba(20,14,8,.5)'; x.fill();
+        x.beginPath(); x.arc(w[0], w[1], r, 0, 6.2832); x.fillStyle = a[3]; x.fill();
+        x.beginPath(); x.arc(w[0] - r * 0.3, w[1] - r * 0.3, r * 0.35, 0, 6.2832); x.fillStyle = a[4]; x.fill();
+        var g = hands[a[5]], since = g && g.last != null ? tNow - g.last : 9;   // a punch just counted: a ring bursts from that fist
+        if (since >= 0 && since < 0.3) {
+          x.beginPath(); x.arc(w[0], w[1], r * (1.2 + since * 6), 0, 6.2832);
+          x.strokeStyle = 'rgba(255,211,106,' + (1 - since / 0.3).toFixed(2) + ')'; x.lineWidth = u * 0.012; x.stroke();
+        }
       });
     };
     return tr;

@@ -31,13 +31,12 @@
     var tid = ctx.args[0] || 'training';
     if (tid !== 'training' && !ctx.me) { UI.after = '#play/' + tid; UI.go('auth'); return Promise.resolve(); }
 
-    view.innerHTML = '<div class="pl" data-play><canvas data-cv></canvas><div class="pl-flash" data-flash></div>' +
+    view.innerHTML = '<div class="pl" data-play><canvas data-cv></canvas><canvas class="pl-camlay" data-camlay hidden aria-hidden="true"></canvas><div class="pl-flash" data-flash></div>' +
       '<div class="pl-hud" data-hud hidden><div class="pl-hud-l"><button class="pl-icon" data-pause aria-label="Pause">❚❚</button>' +
       '<div class="pl-score"><b data-score>0</b><span data-combo></span></div><div class="pl-speed" data-speed hidden aria-hidden="true"><b data-speed-n>0</b><span>km/h</span></div></div>' +
       '<div class="pl-hud-c"><div class="pl-bar gold"><i data-prog></i></div><div class="pl-tname" data-tname></div></div>' +
       '<div class="pl-hud-r"><span>Vigor</span><div class="pl-bar red"><i data-vigor></i></div><div data-rage hidden><span>🌶️ Rage</span><div class="pl-bar gold"><i data-ragebar></i></div></div></div></div>' +
       '<div class="pl-callout" data-callout></div><div class="pl-cue" data-cue aria-live="polite"></div>' +
-      '<canvas class="pl-pip" data-pip width="240" height="180" hidden aria-hidden="true"></canvas>' +
       '<div class="pl-lost" data-lost role="status" hidden>📷 Can\'t see you. Step back into the picture.</div>' +
       '<div class="pl-pad" data-pad hidden><div><button data-key="left" aria-label="Lean left"><b>⟵</b>Lean</button><button data-key="duck" aria-label="Duck"><b>⤓</b>Duck</button></div>' +
       '<div><button data-key="rage" data-ragebtn hidden aria-label="Spice rage"><b>🌶️</b>Rage</button><button data-key="block" aria-label="Block"><b>🛡️</b>Block</button><button data-key="right" aria-label="Lean right"><b>⟶</b>Lean</button></div></div>' +
@@ -170,6 +169,8 @@
       camera.aspect = w / h;
       camera.fov = baseFov = w < h ? 78 : 62;
       camera.updateProjectionMatrix();
+      var lay = $('[data-camlay]'), lk = Math.min(window.devicePixelRatio || 1, 1.25);   // the camera layer: sharp enough, cheap to clear
+      lay.width = Math.round(w * lk); lay.height = Math.round(h * lk);
     }
     var baseFov = 62, slowmo = 0, fovKick = 0;
     /* Combo milestones (10, 25, 50, 100, then every 50): a golden flash, a quick punch-in of the camera and the crumbs
@@ -400,7 +401,7 @@
       $('[data-tname]').textContent = info.t.name + (B.follow ? ' · follow along' : B.cam ? ' · camera' : '') + (B.run ? ' · run ' + (B.run.i + 1) + '/' + B.run.n : '');
       $('[data-rage]').hidden = !B.hasRage;
       $('[data-pad]').hidden = mode !== 'flat' || B.follow || B.cam;
-      $('[data-pip]').hidden = !B.cam;
+      $('[data-camlay]').hidden = !B.cam;
       $('[data-ragebtn]').hidden = !B.hasRage;
       if (info.t.boss) spawnBoss();
       B.t0 = now() + 0.6;
@@ -408,7 +409,7 @@
       if (B.useAudio) audio.startMusic(B.chart.bpm, land.key, B.t0, B.chart.beats);
       state = 'battle';
       if (hl) { hl.dispose(); hl = null; }
-      if (B.cam && SP.Highlight && SP.Highlight.supported()) { hl = SP.Highlight(cv, $('[data-pip]')); if (!hl.start()) hl = null; }
+      if (B.cam && SP.Highlight && SP.Highlight.supported()) { hl = SP.Highlight(cv, $('[data-camlay]')); if (!hl.start()) hl = null; }
       if (SP.prog() && info.t.n === 1 && !info.training && !info.daily) SP.markScene('arrive-' + land.key);
     }
     function spawnBoss() {
@@ -658,9 +659,12 @@
     }
     /* Camera tuning (the camera panel; kept in this browser): punch sensitivity and how far the camera lags behind. */
     var LAGS = { none: 0, some: 0.1, lots: 0.2 };
+    var PICS = { off: 0, faint: 0.14, clear: 0.42 };   // how much of your camera picture shows over the game (the arms always do)
+    var picA = null;   // camTune().picA, read once per camera start
     function camTune() {
       var t = UI.store.get('sp_camtune', {}) || {};
-      return { sens: SP.CAM_SENS[t.sens] ? t.sens : 'normal', lagKey: LAGS[t.lag] != null ? t.lag : 'none', lag: LAGS[t.lag] || 0 };
+      return { sens: SP.CAM_SENS[t.sens] ? t.sens : 'normal', lagKey: LAGS[t.lag] != null ? t.lag : 'none', lag: LAGS[t.lag] || 0,
+               pic: PICS[t.pic] != null ? t.pic : 'faint', picA: PICS[t.pic] != null ? PICS[t.pic] : PICS.faint };
     }
     /* The hand-speed meter: each camera punch's speed in km/h on the HUD, and the battle's fastest. It's an estimate
        from the picture (shoulder width as the ruler), good for beating your own record, not for a lab. */
@@ -841,7 +845,7 @@
     function finish() {
       if (!alive) return;
       state = 'saving';
-      $('[data-hud]').hidden = true; $('[data-pip]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
+      $('[data-hud]').hidden = true; $('[data-camlay]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
       if (B.boss) { scene.remove(B.boss.obj); B.boss.debris.forEach(function (d) { scene.remove(d.m); }); }
       var st = stats();
       var out = UI.apiQuiet('finish_battle', tid, st).then(function (r) {
@@ -1179,7 +1183,7 @@
       if (B.cage) scene.remove(B.cage.obj);
       B = null; state = 'menu';
       $('[data-hud]').hidden = true; $('[data-pad]').hidden = true; $('[data-callout]').innerHTML = ''; $('[data-cue]').textContent = '';
-      $('[data-pip]').hidden = true; $('[data-lost]').hidden = true;
+      $('[data-camlay]').hidden = true; $('[data-lost]').hidden = true;
     }
 
     /* ---------------------------------------------------------------- flat-screen play */
@@ -1217,6 +1221,7 @@
         var pos = tmpV2.copy(g.track).lerp(guard, body.block);
         if (g.anim > 0) { g.anim -= dt; var a = Math.sin(Math.max(0, g.anim) / 0.2 * Math.PI); pos.lerp(g.target, a); }
         g.mesh.position.copy(pos);
+        g.mesh.visible = !(camMode || state === 'camcal');   // camera mode: your own arms on the camera layer stand in for the 3D gloves
         g.mesh.getWorldPosition(g.pos);
       });
       view.querySelectorAll('[data-key]').forEach(function (b) { b.classList.toggle('on', !!keys[b.getAttribute('data-key')]); });
@@ -1376,26 +1381,28 @@
     }
 
     /* ---------------------------------------------------------------- camera mode (sp-cam.js) */
-    function stopCam() { if (cam) cam.stop(); cam = null; camMode = false; $('[data-pip]').hidden = true; $('[data-lost]').hidden = true; }
+    function stopCam() { if (cam) cam.stop(); cam = null; camMode = false; $('[data-camlay]').hidden = true; $('[data-lost]').hidden = true; }
     // quick = straight into the battle when the camera is already on and knows you (a run's next battle, Start over)
     function startCam(quick) {
       audio.init(); audio.volumes(settings().music, settings().sfx);
-      mode = 'flat'; applyMode(); playMode = 'cam';
+      mode = 'flat'; applyMode(); playMode = 'cam'; picA = camTune().picA;
       if (quick && cam && cam.ready && cam.calibrated()) { camMode = true; return startBattle(); }
       state = 'camcal';
       panelWrap.hidden = false;
       panelWrap.innerHTML = '<div class="pl-panel pl-camcal" data-camcal>' +
         '<h2>Box with your camera</h2><p class="pl-land">' + esc(info.t.name) + '</p>' +
-        '<div class="pl-cam-view"><canvas data-calview width="480" height="360" aria-label="Your camera picture with the tracked body"></canvas>' +
-        '<div class="pl-cam-ring" data-calring style="--p:0"></div></div>' +
-        '<p class="pl-cam-why" data-calwhy aria-live="polite">Opening your camera and the body tracker…</p>' +
+        '<div class="pl-cam-status"><div class="pl-cam-ring" data-calring style="--p:0" aria-hidden="true"></div>' +
+        '<p class="pl-cam-why" data-calwhy aria-live="polite">Opening your camera and the body tracker…</p></div>' +
+        '<p class="pl-note">You show up in the arena behind this card: your arms as lines, a green ball for your left fist and a red one for your right.</p>' +
+        '<details class="pl-cam-howto"' + (window.innerWidth > 560 ? ' open' : '') + '><summary>How to box with the camera</summary>' +
         '<ul class="pl-cam-tips"><li>Stand about 2 m back: head, shoulders and both hands in the picture. Light in front of you, not behind.</li>' +
         '<li><b>Jab</b> straight at the screen. <b>Uppercut</b>, <b>hammer fist</b> and <b>hook</b>: swing the way the arrow points.</li>' +
-        '<li><b>Duck</b> and <b>lean</b> for real. Both fists by your face = <b>block</b>. Both fists above your head = spice rage.</li></ul>' +
+        '<li><b>Duck</b> and <b>lean</b> for real. Both fists by your face = <b>block</b>. Both fists above your head = spice rage.</li></ul></details>' +
         camTuneHtml() +
         '<p class="pl-note">🔒 The tracking runs in your browser. Your picture is never uploaded or saved.</p>' +
         '<div class="pl-go"><button type="button" class="ui-btn ghost" data-cam-cancel>← Back</button></div></div>';
       panelWrap.scrollTop = 0;
+      $('[data-camlay]').hidden = false;
       if (cam && cam.ready) return;   // already on: just stand still again
       if (!cam) cam = SP.Cam();
       cam.setSensitivity(camTune().sens);
@@ -1421,11 +1428,12 @@
       return '<details class="pl-tune" data-tune-box' + (tu.sens !== 'normal' || tu.lagKey !== 'none' ? ' open' : '') + '><summary>⚙ Punches not counting? Tune the camera</summary>' +
         seg('sens', 'Punch sensitivity', [['firm', 'Firm'], ['normal', 'Normal'], ['easy', 'Easy']], tu.sens) +
         seg('lag', 'Camera delay', [['none', 'None'], ['some', 'Some'], ['lots', 'Lots']], tu.lagKey) +
+        seg('pic', 'Your picture', [['off', 'Hidden'], ['faint', 'Faint'], ['clear', 'Clear']], tu.pic) +
         '<p class="pl-note">Slow webcam or a dim room? <b>Easy</b> counts slower punches. If hits land late, add <b>delay</b>.</p></details>';
     }
     function stepCamCal() {
       if (!cam || !cam.ready) return;
-      var cv2 = $('[data-calview]'); if (cv2) cam.draw(cv2);
+      cam.overlay($('[data-camlay]'), picA == null ? PICS.faint : picA);
       var r = cam.calibrate(1200), ring = $('[data-calring]'), why = $('[data-calwhy]');
       if (ring) ring.style.setProperty('--p', String(Math.round(r.progress * 100)));
       if (why && r.why && why.textContent !== r.why) why.textContent = r.why;
@@ -1490,7 +1498,7 @@
     }
     function stepCamPlay(dt) {
       if (!B || !B.cam || !cam) return;
-      if ((pipTick += dt) > 1 / 20) { pipTick = 0; cam.draw($('[data-pip]')); }
+      if ((pipTick += dt) > 1 / 30) { pipTick = 0; cam.overlay($('[data-camlay]'), picA == null ? PICS.faint : picA); }
       var lost = !cam.seen && cam.lostFor > 0.8 && (state === 'battle' || state === 'flurry');
       var el = $('[data-lost]'); if (el.hidden === lost) el.hidden = !lost;
       if (state === 'battle' && !cam.seen && cam.lostFor > 4 && !(test && test.autoplay)) { pause(); el.hidden = true; }
@@ -1513,6 +1521,7 @@
         cur[k] = v; UI.store.set('sp_camtune', cur);
         t.parentNode.querySelectorAll('[data-tune]').forEach(function (b) { var on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         if (cam && k === 'sens') cam.setSensitivity(v);
+        if (k === 'pic') picA = PICS[v];
         return;
       }
       if (t.hasAttribute('data-cd-pause')) { if (cd) { cd.paused = !cd.paused; drawCountdown(); } return; }

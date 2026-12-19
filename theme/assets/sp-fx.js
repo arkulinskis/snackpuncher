@@ -170,8 +170,8 @@
   };
 })();
 
-/* SP.Highlight(src, pip): the highlight replay of a camera battle. Mixes the game canvas with the camera picture in a
-   corner on a small 2D canvas (about 30 fps) and records it in overlapping 12-second pieces (a new one every 6 s, so
+/* SP.Highlight(src, pip): the highlight replay of a camera battle. Mixes the game canvas with the camera layer (your arms
+   and the faint picture, sp-cam overlay) on a small 2D canvas (about 30 fps) and records it in overlapping 12-second pieces (a new one every 6 s, so
    at most two run at once). Each piece remembers the biggest combo reached while it was running; the best one is kept,
    the rest are thrown away at once. Nothing is uploaded or saved: the clip lives in this page's memory until the
    player saves it themselves (the results' "Save video" link) or leaves.
@@ -227,10 +227,9 @@
         try {
           var sw = src.width, sh = src.height, s = Math.max(W / sw, H / sh);
           x.drawImage(src, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
-          if (pip && !pip.hidden && pip.width) {
-            var pw = Math.round(W * 0.26), ph = Math.round(pw * pip.height / pip.width);
-            x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(W - pw - 12, H - ph - 12, pw + 4, ph + 4);
-            x.drawImage(pip, W - pw - 10, H - ph - 10, pw, ph);
+          if (pip && !pip.hidden && pip.width) {   // the camera layer (faint picture + your arms) covers the screen like the game
+            var lw = pip.width, lh = pip.height, ls = Math.max(W / lw, H / lh);
+            x.drawImage(pip, (W - lw * ls) / 2, (H - lh * ls) / 2, lw * ls, lh * ls);
           }
           x.font = '800 ' + Math.round(H * 0.05) + 'px sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)';
           x.fillText('SNACKPUNCHER' + (combo > 2 ? '   ' + combo + ' combo' : ''), 14, H * 0.08);
