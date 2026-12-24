@@ -58,7 +58,97 @@ SEO = {
   ]
  ],
  "site": "https://snackpuncher.arvifun.com",
- "updated": "2026-12-18",
+ "guides": [
+  {
+   "path": "/vr-punching-workout",
+   "title": "VR punching workout: a simple plan for beginners",
+   "description": "How to start a VR punching workout at home: clearing the room, a 20-minute session plan, punch basics, and what to do without a headset.",
+   "intro": [
+    "Punching in VR gets your heart rate up without feeling like exercise, because you are busy hitting things. The hard part is the first week: people go too fast, lock their elbows and stop. This plan starts smaller.",
+    "Stop if you feel dizzy, sick or any pain. If you have a heart condition, an injury or are pregnant, ask a doctor before you start."
+   ],
+   "sections": [
+    {
+     "h2": "Before you punch",
+     "paras": [
+      "Clear a space where you can stretch both arms out and take a step in every direction. Move lamps, tables and pets, and set the headset's boundary a little inside the real edge of the room.",
+      "Wear the wrist straps, tighten the head strap so the picture stays sharp when you move, and keep water nearby."
+     ]
+    },
+    {
+     "h2": "A 20-minute first session",
+     "paras": [],
+     "table": {
+      "head": [
+       "Minutes",
+       "What to do",
+       "Why"
+      ],
+      "rows": [
+       [
+        "0-3",
+        "March on the spot, roll your shoulders, slow punches in the air",
+        "Warm shoulders move better"
+       ],
+       [
+        "3-8",
+        "Easy punches at half speed, both hands equally",
+        "Learn the distance before you add speed"
+       ],
+       [
+        "8-10",
+        "Rest and drink",
+        "Beginners skip this one and fade"
+       ],
+       [
+        "10-16",
+        "Normal speed, adding ducks and leans",
+        "Ducking brings your legs in"
+       ],
+       [
+        "16-20",
+        "Slow down, then stretch shoulders, chest and calves",
+        "Let your breathing settle"
+       ]
+      ]
+     },
+     "after": [
+      "Two or three sessions a week with a rest day between them is plenty at first."
+     ]
+    },
+    {
+     "h2": "Punch without hurting your elbows",
+     "paras": [
+      "Stop each punch just before the arm is fully straight. There is no bag to absorb the force in VR, so a locked elbow takes it instead.",
+      "Turn your hips and back foot with the punch, keep the other hand near your chin, and bend your knees to duck instead of folding at the waist."
+     ]
+    },
+    {
+     "h2": "How Snackpuncher fits in",
+     "paras": [
+      "Snackpuncher is a punching quest against cartoon fast food. Its moves rotate between muscle groups, and a workout ledger counts what you did. The Training Yard teaches every move and can be played as a guest.",
+      "It opens in the Meta Quest Browser with nothing to install. Without a headset, camera mode uses your webcam to follow punches, ducks, leans and blocks, and the picture never leaves your device."
+     ]
+    }
+   ],
+   "faq": [
+    [
+     "Can I do a VR-style boxing workout without a headset?",
+     "Yes. Snackpuncher's camera mode follows your punches, ducks and leans through a webcam. Stand back far enough for your upper body to fit in the picture."
+    ],
+    [
+     "Should I hold weights while punching in VR?",
+     "Better not. Extra weight at the end of a fast arm strains the shoulder and elbow. Add minutes or ducks instead."
+    ]
+   ]
+  }
+ ],
+ "hub": [
+  "ArviFun",
+  "https://arvifun.com/",
+  "Games, creative studios and apps for doing things together with friends and family."
+ ],
+ "updated": "2026-12-23",
  "icon": "icon-512.png",
  "colors": {
   "bg": "#2f6d3a",
@@ -143,6 +233,8 @@ def llms_txt(o):
     pages = [[g["title"], g["path"]] for g in guides()] + list(s.get("pages") or [])
     if pages:  # more pages worth reading: [title, path]
         out += ["## Pages", ""] + ["- [%s](%s%s)" % (n, o, p) for n, p in pages] + [""]
+    for sec in s.get("hub_sections") or []:
+        out += ["## %s" % sec["name"], ""] + ["- [%s](%s): %s" % (n, u, d) for n, u, d in sec["apps"]] + [""]
     if s.get("same_as"):
         out += ["## %s elsewhere" % s["name"], ""] + ["- %s" % u for u in s["same_as"]] + [""]
     if s.get("keywords"):
@@ -314,9 +406,22 @@ Questions: <a href="mailto:arkvital@outlook.com">arkvital@outlook.com</a>. A sho
        "desc": e(s["description"]), "kw": e(", ".join(s.get("keywords", []))), "o": e(o), "icon": e(s.get("icon", "og-image.png")),
        "ld": _ld(o), "style": _style(), "title": e(s["title"]), "paras": paras, "who": who,
        "dis": ("<p>%s</p>" % e(s["disambiguation"])) if s.get("disambiguation") else "",
-       "guide_block": _guide_list(o) + "\n" if guides() else "",
+       "guide_block": (_guide_list(o) + "\n" if guides() else "") + _apps_list() + _hub_link(),
        "feat_block": ("<h2>What you can do</h2><ul>%s</ul>" % feats) if feats else "",
        "faq_block": ("<h2>Questions</h2>%s" % faq) if faq else ""}
+
+
+def _apps_list():
+    """Hub sites only (from portfolio.json): plain links to every app of the hub, so crawlers find them without JavaScript."""
+    e = html.escape
+    return "".join("<h2>%s</h2><ul>%s</ul>\n" % (e(sec["name"]), "".join(
+        '<li><a href="%s">%s</a>: %s</li>' % (e(u), e(n), e(d)) for n, u, d in sec["apps"])) for sec in SEO.get("hub_sections") or [])
+
+
+def _hub_link():
+    """Apps that belong to a hub (portfolio.json): one plain link back to it."""
+    h, e = SEO.get("hub"), html.escape
+    return '<p>%s is part of <a href="%s">%s</a>: %s</p>\n' % (e(SEO["name"]), e(h[1]), e(h[0]), e(h[2])) if h else ""
 
 
 def _guide_list(o, skip=None):
