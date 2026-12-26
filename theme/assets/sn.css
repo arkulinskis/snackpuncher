@@ -74,11 +74,11 @@
 .sn-map-over { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .sn-mapbtn { position: absolute; transform: translate(-50%, 0); pointer-events: auto; display: grid; justify-items: center; gap: 0; min-width: 44px; min-height: 44px; padding: 5px 10px; border: 2px solid transparent; border-radius: 10px; background: var(--c-surface); color: var(--c-ink); font: 700 .92rem/1.2 var(--font-body); cursor: pointer; box-shadow: var(--shadow); }
 .sn-mapbtn i { font-style: normal; margin-left: 5px; } .sn-mapbtn small { font-size: .8rem; color: var(--c-muted); font-weight: 700; }
-/* locked lands: a quiet small name, so the open ones stand out and all ten fit */
-.sn-mapbtn.locked { min-width: 30px; min-height: 30px; padding: 2px 8px; font-size: .82rem; color: var(--c-muted); box-shadow: none; align-content: center; } .sn-mapbtn.locked b { font-weight: 700; } .sn-mapbtn.locked b span { font-size: .78em; }
+/* one small line each, so all ten names fit beside their lands; your land and the chosen one are bigger and show their stars */
+.sn-mapbtn:not(.sel):not(.cur) { min-width: 30px; min-height: 30px; padding: 2px 8px; font-size: .82rem; box-shadow: none; align-content: center; } .sn-mapbtn:not(.sel):not(.cur) small { display: none; } .sn-mapbtn.locked { color: var(--c-muted); } .sn-mapbtn.locked b span { font-size: .78em; }
 .sn-mapbtn:hover { border-color: var(--c-line); } .sn-mapbtn.sel { border-color: var(--c-brand); } .sn-mapbtn.cur { background: var(--c-brand); color: var(--c-brand-ink); } .sn-mapbtn.cur small { color: inherit; } .sn-mapbtn:focus-visible { outline: 3px solid var(--c-ink); outline-offset: 2px; }
 @media (max-width: 860px) { .sn-map { height: 270px; } .sn-mapbtn i { display: none; } .sn-mapbtn { padding: 3px 4px; } .sn-mapbtn b { font-size: 1.15rem; } .sn-mapbtn small { font-size: .74rem; } }
-@media (max-width: 480px) { .sn-mapbtn { min-width: 38px; min-height: 40px; padding: 2px; } .sn-mapbtn:not(.sel):not(.cur) small { display: none; } .sn-mapbtn.locked { min-width: 28px; min-height: 28px; padding: 0; } .sn-mapbtn.locked b { font-size: .95rem; } }
+@media (max-width: 480px) { .sn-mapbtn { min-width: 38px; min-height: 40px; padding: 2px; } .sn-mapbtn:not(.sel):not(.cur) { min-width: 28px; min-height: 28px; padding: 0; } .sn-mapbtn:not(.sel):not(.cur) b { font-size: .95rem; } }
 .sn-open { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; margin-top: clamp(30px, 5vw, 56px); }
 .jr-quest.sn-open { margin-top: 22px; } .jr-terrs { gap: 0; }
 .jr-terr, .jr-terr.locked { border: 0; border-radius: 0; background: none; border-top: 1px solid color-mix(in srgb, var(--c-ink) 14%, transparent); padding: 14px 4px; } .jr-terr:first-child { border-top: 0; }
