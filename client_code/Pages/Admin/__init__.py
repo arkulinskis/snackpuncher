@@ -3,7 +3,7 @@ from anvil import *
 from ._anvil_designer import AdminTemplate
 from ... import state
 
-TABS = ["overview", "players", "feedback", "users", "demo"]
+TABS = ["overview", "players", "feedback", "users", "demo", "quest", "sales"]
 
 
 class Admin(AdminTemplate):
@@ -15,9 +15,9 @@ class Admin(AdminTemplate):
         self.tab = args[0] if args and args[0] in TABS else "overview"
         self._filter = "new"
         parts = {"overview": self.overview_part, "players": self.players_part, "feedback": self.feedback_part,
-                 "users": self.users_part, "demo": self.demo_part}
+                 "users": self.users_part, "demo": self.demo_part, "quest": self.quest_part, "sales": self.sales_part}
         tabs = {"overview": self.tab_overview, "players": self.tab_players, "feedback": self.tab_feedback,
-                "users": self.tab_users, "demo": self.tab_demo}
+                "users": self.tab_users, "demo": self.tab_demo, "quest": self.tab_quest, "sales": self.tab_sales}
         for name in TABS:
             parts[name].visible = name == self.tab
             tabs[name].classes["on"] = name == self.tab
@@ -34,6 +34,27 @@ class Admin(AdminTemplate):
         self.s_kcal.text = "{:,}".format(int(d["kcal"] or 0))
         self.demo_line.text = "Demo data is %s (%d demo people). Manage it in the Demo data tab." % (
             d["demo"]["state"], d["demo"]["counts"].get("users", 0))
+
+    # ---- quest store: the link between the packaged app and this site (server_code/QuestStore.py)
+    def _quest(self, change=None):
+        r = state.call("admin_quest_package", change)
+        if r:
+            self.q_package.text, self.q_sha.text = r["package"], r["sha256"]
+            self.q_state.text = "Linked. Check it at /.well-known/assetlinks.json." if r["package"] else "Not linked yet."
+        return r
+
+    @handle("q_save", "click")
+    def q_save_click(self, **event_args):
+        if self._quest({"package": (self.q_package.text or "").strip(), "sha256": (self.q_sha.text or "").strip()}):
+            state.toast("Saved", "ok")
+
+    def _sales(self):
+        """Nothing to load: the list opens in its own dialog."""
+
+    @handle("sales_button", "click")
+    def sales_button_click(self, **event_args):
+        from ...Dialogs.LifetimeSales import LifetimeSales
+        alert(LifetimeSales(), buttons=[], role="app-dialog", large=True)
 
     # ---- players
     def _players(self, query=None):

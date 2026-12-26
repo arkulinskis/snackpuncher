@@ -16,10 +16,10 @@ ASSETS = HERE.parent / "theme" / "assets"
 CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe"
 
 
-def render(size, out, bg=None):
+def render(size, out, bg=None, room=0.08):
     work = pathlib.Path(tempfile.mkdtemp(prefix="icons-"))
     svg = (ASSETS / "icon.svg").read_text(encoding="utf-8")
-    pad = 0 if bg is None else int(size * 0.08)
+    pad = 0 if bg is None else int(size * room)
     html = ("<!doctype html><html><head><style>html,body{margin:0;width:%dpx;height:%dpx;overflow:hidden;background:%s}"
             "svg{display:block;width:%dpx;height:%dpx;margin:%dpx}</style></head><body>%s</body></html>"
             % (size, size, bg or "transparent", size - 2 * pad, size - 2 * pad, pad, svg))
@@ -42,6 +42,8 @@ def main():
     bg = sys.argv[sys.argv.index("--bg") + 1] if "--bg" in sys.argv else "#ffffff"
     render(512, ASSETS / "icon-512.png")
     render(180, ASSETS / "icon-180.png", bg)
+    render(192, ASSETS / "icon-192.png")                              # the installed app (server_code/QuestStore.py)
+    render(512, ASSETS / "icon-maskable-512.png", "#1c1610", 0.12)    # Android cuts this one to a circle or a rounded square
 
 
 if __name__ == "__main__":

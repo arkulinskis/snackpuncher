@@ -8,6 +8,8 @@
         <a href="#admin/feedback" anvil:name="tab_feedback"><i class="ic ic-inbox"></i>Feedback</a>
         <a href="#admin/users" anvil:name="tab_users"><i class="ic ic-users"></i>Users</a>
         <a href="#admin/demo" anvil:name="tab_demo"><i class="ic ic-database"></i>Demo data</a>
+        <a href="#admin/quest" anvil:name="tab_quest"><i class="ic ic-star"></i>Quest store</a>
+        <a href="#admin/sales" anvil:name="tab_sales"><i class="ic ic-heart"></i>Lifetime sales</a>
       </nav>
 
       <div anvil:name="overview_part">
@@ -74,6 +76,21 @@
             <anvil-component type="Button" name="demo_remove_button" prop:text="Remove demo data" prop:role='["btn", "btn-danger", "ic-trash"]'></anvil-component>
           </div>
         </div>
+      </div>
+
+      <div anvil:name="quest_part" class="ui-narrow">
+        <h2>Quest store</h2>
+        <p class="muted">Links the packaged Quest app to this website. You get both values when you build the package; docs/QUEST_STORE.md in the project has every step. The app is not in the store until you have built, tested and submitted it yourself.</p>
+        <label class="ui-field"><span>Package name</span><anvil-component type="TextBox" name="q_package" prop:placeholder="com.arvifun.snackpuncher"></anvil-component></label>
+        <label class="ui-field"><span>SHA-256 fingerprint of the signing certificate</span><anvil-component type="TextBox" name="q_sha" prop:placeholder="AA:BB:CC:…"></anvil-component></label>
+        <anvil-component type="Button" name="q_save" prop:text="Save the link" prop:role='["btn", "btn-primary"]'></anvil-component>
+        <anvil-component type="Label" name="q_state" prop:role='["fine-print"]'></anvil-component>
+      </div>
+
+      <div anvil:name="sales_part" class="ui-narrow">
+        <h2>Lifetime sales</h2>
+        <p class="muted">The one-time unlock: purchases waiting for review, the Stripe key's state and the switch.</p>
+        <anvil-component type="Button" name="sales_button" prop:text="Open the sales list" prop:role='["btn", "btn-primary"]'></anvil-component>
       </div>
     </div>
   </anvil-block>

@@ -1,5 +1,6 @@
 from anvil import *
-import anvil.server
+import anvil.js
+from anvil.js import window
 
 from ._anvil_designer import LandingTemplate
 from ... import sp, state
@@ -10,10 +11,13 @@ YT_VIDEO = "E24x9LkMLFs"
 YT_HOWTO = "133o5t-jz8w"
 
 
+NULL = anvil.js.call(window.Function("return null"))  # "no JS object yet", typed for the validator
+
+
 class Landing(LandingTemplate):
-    """#landing (Persuade; also "About" for members): the title-screen hero (inline SVG battle), realm counters
-    (realm_stats), the Watch section, how it works, the ten lands and every move with its muscles (from get_game),
-    the companions, features, questions. Static copy lives in the template."""
+    """#landing (Persuade; also "About" for members): a burger you can punch (SP.heroStage in sn-nd.js), the ways to
+    play, Big Bun, the ten lands and every move with its muscles (from get_game), the realm counters (realm_stats, only once
+    somebody has played), questions and the videos. Static copy lives in the template."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
@@ -26,11 +30,29 @@ class Landing(LandingTemplate):
             self.handoff.setup("#play/training", "Try the Training Yard in your headset")
         self.dom_nodes["yt_cover"].addEventListener("click", self._play)
         self.dom_nodes["yt_cover_howto"].addEventListener("click", self._play_howto)
+        self.hero = self.bun = NULL
         self._realm()
         self._world()
 
+    @handle("", "show")
+    def form_show(self, **event_args):
+        if self.hero is None:
+            self.hero = window.SP.heroStage(self.dom_nodes["stage"])
+            self.bun = window.SP.figStage(self.dom_nodes["bun"], sp.js_value({"kind": "bun"}))
+            self.bun.speed(1.05)
+            c = next(c for c in sp.game()["content"]["combos"] if c.get("free"))
+            self.bun.play(window.SP.comboSteps(sp.js_value(c), "L"))
+
+    @handle("", "hide")
+    def form_hide(self, **event_args):
+        if self.hero is not None:
+            self.hero.stage.dispose()
+            self.bun.dispose()
+            self.hero = self.bun = NULL
+
     def _realm(self):
         r = state.call_quiet("realm_stats")
+        self.realm_box.visible = bool(r and r.get("punches"))
         if not r:
             return
         for label, key in ((self.n_heroes, "heroes"), (self.n_punches, "punches"), (self.n_rescued, "rescued"),
@@ -40,6 +62,7 @@ class Landing(LandingTemplate):
     def _world(self):
         c = sp.game()["content"]
         moves = c["moves"]
+        self.weekly_name.text = c["weekly"]["name"].lower()
         self.lands_panel.items = [{"emoji": L["emoji"], "name": L["name"],
                                    "sub": L["element"] + " · " + (", ".join(moves[m]["name"] for m in L["emphasis"]) or "everything")}
                                   for L in c["lands"]]

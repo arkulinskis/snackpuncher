@@ -142,7 +142,7 @@ lena = T.users.get(email="lena.demo@example.com")
 lena_save = T.saves.get(user=lena)["data"]
 assert lena_save["story"] == 10 and len(lena_save["villagers"]) == 41 and "everpot" in lena_save["keys"], "a demo hero finished the journey"
 rs = call("realm_stats")
-assert rs["heroes"] == 5 and rs["rescued"] > 41 and rs["punches"] > 0
+assert rs["heroes"] == 0 and rs["rescued"] == 0   # example heroes don't count as real players
 as_user(admin)
 ok(call("demo_remove"))
 assert M["DemoData"].state() == "removed" and not T.users.search(is_demo=True) and not T.saves.search() and not T.battles.search()
@@ -322,6 +322,96 @@ assert call("admin_players", "lena")["players"][0]["story"] == 10
 ov = call("admin_overview")
 assert ov["players"] == 6 and ov["battles"] > 10
 
+# ---------------------------------------------------------------------------------- 2026-12-26: body modes, sessions, Big Bun, ghosts
+import base64  # noqa: E402
+G, D, W2 = M["Game"], M["drills"], M["content"]
+kim = person("kim@example.com", "Kim")
+old = G.new_save()                       # a save from before this round has none of the new keys
+old["settings"] = {"intensity": "beast", "seated": True, "nofail": False, "weight": 80, "music": 0.5, "sfx": 0.5, "skin": "classic", "passthrough": False}
+old["terr"] = {"meadow-1": {"stars": 2, "best": 5000, "acc": .8, "plays": 3, "cleared_at": "2026-11-01T00:00:00+00:00"}}
+old["villagers"], old["sprouts"], old["daily"] = ["meadow-1"], 77, {"days": ["2026-11-02"], "best": {}}
+T.saves.add_row(user=kim, data=json.loads(json.dumps(old)), updated=now, is_demo=False)
+as_user(kim)
+g = call("get_game")
+assert g["progress"]["terr"] == old["terr"] and g["progress"]["sprouts"] == 77 and g["progress"]["settings"]["seated"] is True
+assert g["progress"]["settings"]["pace"] == 0 and g["progress"]["daily"]["total"] == 1
+assert g["content"]["weekly"]["key"] and D.weekly("2026-12-26")["week"] == "2026-12-21" and D.weekly("2026-12-28")["key"] != D.weekly("2026-12-27")["key"]
+ok(call("save_settings", {"seated": False, "low": True, "pace": 99, "lead": "R", "listen": False}))
+s = call("get_game")["progress"]["settings"]
+assert s["low"] and not s["seated"] and s["pace"] == 4 and s["lead"] == "R" and s["listen"] is False
+assert call("save_settings", {"seated": True})["settings"]["low"] is False
+stt = {"total": 40, "hits": 38, "weak": 0, "score": 9000, "seconds": 90, "moves": {"jab": 38}, "intensity": "steady", "mode": "seated"}
+r = ok(call("finish_battle", "meadow-1", stt))
+assert r["stars"] == 3 and r["progress"]["terr"]["meadow-1"]["stars_mode"] == "seated" and r["rewards"], "seated earns the same"
+assert r["kcal"] < G.kcal_of(dict(G.clean_stats(stt), mode="stand"), 80)
+assert call("workout_stats")["recent"][0]["mode"] == "seated"
+for mins, lo, hi in ((5, 4, 6), (12, 10.5, 13.5), (20, 18, 22), (30, 28, 32)):      # sessions add up, for beginners and for finished heroes
+    for cleared in (0, 1, 7, 23, 50):
+        sv = G.new_save()
+        for tid in W2.territory_ids()[:cleared]:
+            sv["terr"][tid] = {"stars": 1}
+        sv["training"] = 1 if cleared else 0
+        pl = G.plan_steps(sv, "u", [], mins, "2026-12-26")
+        assert lo <= pl["seconds"] / 60 <= hi and pl["warm"] and pl["cool"], (mins, cleared, pl["seconds"] / 60)
+        assert all(G.is_unlocked(sv, x["tid"]) for x in pl["steps"])
+# Big Bun and the Move of the week: rewards once, locked combinations stay locked while payments are on
+won = dict(stt, boss_down=True)
+assert ok(call("finish_battle", "combo:one-two-hook", won))["first"] and not call("finish_battle", "combo:one-two-hook", won)["first"]
+assert ok(call("finish_battle", "weekly", stt))["first"] and call("finish_battle", "weekly", stt)["rewards"][0]["n"] == 6
+bad(call("finish_battle", "combo:nope", won))
+_was = M["Lifetime"].unlocked
+M["Lifetime"].unlocked = lambda *a, **k: False
+assert bad(call("finish_battle", "combo:double-jab", won))["lifetime"] and bad(call("save_combo", "x", [["jab", "lead"], ["hook", "rear"]]))["lifetime"]
+lk = [c for c in call("get_game")["content"]["combos"] if c["locked"]]
+assert len(lk) == 6 and all("steps" not in c for c in lk)
+M["Lifetime"].unlocked = lambda *a, **k: True
+assert not [c for c in call("get_game")["content"]["combos"] if c["locked"]]
+own = ok(call("save_combo", "Mine", [["jab", "lead"], ["lean", "lead"], ["hook", "rear"]]))
+assert own["progress"]["combos"][0]["steps"][2][2] == 3
+bad(call("save_combo", "x", [["duck", "lead"], ["jab", "rear"]])), bad(call("save_combo", "x", "nope"))
+ok(call("finish_battle", "combo:" + own["key"], won))
+assert ok(call("delete_combo", own["key"]))["progress"]["combos"] == []
+M["Lifetime"].unlocked = lambda *a, **k: False
+# ghosts
+rec = {"hits": [[1200, 2, -40, 100], [1300, 0, 0, 100]], "track": base64.b64encode(bytes(90)).decode(), "score": 9000, "acc": 95, "secs": 90,
+       "combo": 20, "pace": 1, "mode": "seated", "intensity": "steady", "extra": "dropped"}
+gh = ok(call("ghost_save", "meadow-1", rec, "Kim kim@example.com <b>"))["ghost"]
+assert "@" not in gh["name"] and "<" not in gh["name"] and "extra" not in T.ghosts.get(token=gh["token"])["data"]
+bad(call("ghost_save", "meadow-1", dict(rec, score=1)), "only a battle you just fought")
+bad(call("ghost_save", "meadow-1", dict(rec, track="###"))), bad(call("ghost_save", "meadow-1", dict(rec, hits=[["a", 1, 1, 1]])))
+bad(call("ghost_save", "meadow-1", dict(rec, hits=[[1, 1, 1, 1]] * 9000))), bad(call("ghost_save", "training", rec))
+ok(call("ghost_save", "meadow-1", rec))
+assert bad(call("ghost_save", "meadow-1", rec), "two at a time")["lifetime"]
+as_user(None)
+o = ok(call("ghost_open", gh["token"]))
+assert "email" not in json.dumps(o) and "example.com" not in json.dumps(o) and o["rec"]["pace"] == 1
+bad(call("ghost_open", "x" * 16)), bad(call("ghost_open", None))
+assert denied("my_ghosts") and denied("ghost_delete", gh["token"]) and denied("ghost_save", "meadow-1", rec)
+assert ok(call("finish_battle", "meadow-1", dict(stt, ghost=gh["token"])))["guest"]
+assert denied("finish_battle", "meadow-2", dict(stt, ghost=gh["token"])), "a ghost opens only its own battle"
+as_user(ana)
+bad(call("ghost_delete", gh["token"]))
+T.ghosts.get(token=gh["token"])["territory"] = "citadel-5"
+v = ok(call("finish_battle", "citadel-5", dict(stt, ghost=gh["token"], boss_down=True)))
+assert v["visiting"] and v["rewards"] == [] and "citadel-5" not in v["progress"]["terr"], "a friend's battle doesn't open the journey"
+as_user(kim)
+mg = call("my_ghosts")
+assert len(mg["ghosts"]) == 2 and mg["limit"] == 2 and [x for x in mg["ghosts"] if x["token"] == gh["token"]][0]["fights"] == 2
+T.ghosts.get(token=gh["token"])["expires"] = now - dt.timedelta(minutes=1)
+bad(call("ghost_open", gh["token"]))
+assert T.ghosts.get(token=gh["token"]) is None
+ok(call("ghost_delete", mg["ghosts"][0]["token"] if mg["ghosts"][0]["token"] != gh["token"] else mg["ghosts"][1]["token"]))
+M["Lifetime"].unlocked = _was
+# the packaged Quest app
+assert denied("admin_quest_package")
+as_user(admin)
+assert M["QuestStore"].assetlinks_data() == []
+bad(call("admin_quest_package", {"package": "nope", "sha256": "x"}))
+ok(call("admin_quest_package", {"package": "com.arvifun.snackpuncher", "sha256": ":".join(["AB"] * 32)}))
+assert M["QuestStore"].assetlinks_data()[0]["target"]["package_name"] == "com.arvifun.snackpuncher"
+ok(call("admin_quest_package", {"package": "", "sha256": ""}))
+assert M["QuestStore"].assetlinks_data() == []
+
 # ---------------------------------------------------------------------------------- Privacy & Terms
 if "legal_server" in M:
     as_user(ana)
@@ -332,7 +422,7 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
-PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "get_game", "finish_battle", "realm_stats", "legal_state", "legal_accept", "phone_link_offer", "phone_link_answer"}
+PUBLIC = {"ghost_open", "log_client_error", "session_ping", "get_me", "submit_feedback", "get_game", "finish_battle", "realm_stats", "legal_state", "legal_accept", "phone_link_offer", "phone_link_answer", "lifetime_status", "lifetime_confirm"}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

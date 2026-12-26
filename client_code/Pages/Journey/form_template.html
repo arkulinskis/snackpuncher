@@ -14,7 +14,11 @@
         </div>
       </div>
 
-      <section class="ui-card ornate jr-quest">
+      <div class="jr-map">
+        <anvil-component type="Snackpuncher.Components.LandMap" name="land_map"></anvil-component>
+      </div>
+
+      <section class="jr-quest sn-open">
         <div>
           <h2 class="jr-quest-title"><anvil-component type="Label" name="objective"></anvil-component></h2>
           <div class="jr-party">
@@ -25,14 +29,10 @@
             <anvil-component type="RepeatingPanel" name="keys_panel" prop:item_template="Snackpuncher.Items.Chip" prop:role='["contents"]'></anvil-component>
           </div>
         </div>
-        <div><a class="ui-btn gold lg" anvil:name="quest_go" href="#play/training"><anvil-component type="Label" name="quest_go_text"></anvil-component></a></div>
+        <div><a class="ui-btn primary lg" anvil:name="quest_go" href="#play/training"><anvil-component type="Label" name="quest_go_text"></anvil-component></a></div>
       </section>
 
-      <div class="jr-map">
-        <anvil-component type="Snackpuncher.Components.LandMap" name="land_map"></anvil-component>
-      </div>
-
-      <section class="ui-card jr-land" anvil:name="land_card">
+      <section class="jr-land sn-open" anvil:name="land_card">
         <div class="jr-land-head">
           <anvil-component type="Label" name="land_emoji" prop:role='["jr-em"]'></anvil-component>
           <div class="jr-land-title">
@@ -54,11 +54,11 @@
         </div>
       </section>
 
-      <section class="ui-card jr-daily" anvil:name="daily_card">
+      <section class="jr-daily sn-open" anvil:name="daily_card">
         <div class="jr-daily-main">
-          <h3>⚡ Daily Gauntlet</h3>
+          <h2>Daily Gauntlet</h2>
           <anvil-component type="Label" name="daily_text" prop:role='["jr-blurb"]'></anvil-component>
-          <a class="ui-btn gold" anvil:name="daily_go" href="#play/daily"><anvil-component type="Label" name="daily_go_text"></anvil-component></a>
+          <a class="ui-btn" anvil:name="daily_go" href="#play/daily"><anvil-component type="Label" name="daily_go_text"></anvil-component></a>
         </div>
         <div class="jr-daily-cal">
           <anvil-component type="Label" name="daily_streak" prop:role='["jr-streak"]'></anvil-component>
@@ -70,22 +70,22 @@
       </section>
 
       <div class="jr-side">
-        <div class="ui-card jr-run">
-          <h3>🏃 Workout run</h3>
+        <div class="jr-run">
+          <h3>A session: 5, 12 or 20 minutes</h3>
           <anvil-component type="Label" name="run_text" prop:role='["jr-blurb"]'></anvil-component>
           <div class="ui-row jr-run-go">
-            <a class="ui-btn primary" anvil:name="run_go" href="#play/training"><anvil-component type="Label" name="run_go_text"></anvil-component></a>
-            <anvil-component type="Button" name="run_start" prop:text="Start a workout run" prop:role='["btn", "btn-primary"]'></anvil-component>
+            <a class="ui-btn" anvil:name="run_go" href="#play/training"><anvil-component type="Label" name="run_go_text"></anvil-component></a>
+            <anvil-component type="Button" name="run_start" prop:text="Plan a session" prop:role='["btn"]'></anvil-component>
             <anvil-component type="Button" name="run_end" prop:text="End run" prop:role='["btn", "btn-ghost", "btn-sm"]'></anvil-component>
           </div>
         </div>
-        <div class="ui-card">
-          <h3>🥊 The Training Yard</h3>
-          <p class="muted">Sir Broccolot teaches every move, one at a time. Good as a warm-up any day.</p>
-          <a class="ui-btn" href="#play/training">Train</a>
+        <div>
+          <h3>Practise</h3>
+          <p class="muted">The Training Yard has every move, one at a time. The Move of the week shows one slowly. Big Bun teaches real combinations.</p>
+          <p class="sn-links"><a href="#play/training">Training Yard</a><a href="#move">Move of the week</a><a href="#combos">Combinations</a></p>
         </div>
-        <div class="ui-card">
-          <h3>🏘️ Hearthstead</h3>
+        <div>
+          <h3>Hearthstead</h3>
           <anvil-component type="Label" name="village_text" prop:role='["jr-blurb"]'></anvil-component>
           <a class="ui-btn" href="#village">Visit the village</a>
         </div>

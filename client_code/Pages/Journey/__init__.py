@@ -48,7 +48,7 @@ class Journey(JourneyTemplate):
         self.c_people.text = "🏘️ %d / 41" % len(p["villagers"])
 
         # the quest
-        self.objective.text = "📜 " + p["objective"]
+        self.objective.text = p["objective"]
         b = BANTER[(datetime.date.today().day + p["stars_total"]) % len(BANTER)]
         w = sp.who(g, b[0])
         self.who_emoji.text, self.who_name.text, self.who_line.text = w["emoji"], w["name"], b[1]
@@ -57,11 +57,11 @@ class Journey(JourneyTemplate):
                                   "title": c["key_items"][k]["blurb"]} for k in p["keys"]]
         cur_t, _ = sp.terr(g, p["current"]) if p.get("current") else (None, None)
         if not p.get("training"):
-            self.quest_go_text.text, href = "🥊 Start with training", router.href("play", "training")
+            self.quest_go_text.text, href = "Start with training", router.href("play", "training")
         elif cur_t:
-            self.quest_go_text.text, href = "⚔ " + cur_t["name"], router.href("play", p["current"])
+            self.quest_go_text.text, href = "Fight on: " + cur_t["name"], router.href("play", p["current"])
         else:
-            self.quest_go_text.text, href = "🎒 Chase the last treasures", "#satchel"
+            self.quest_go_text.text, href = "Chase the last treasures", "#satchel"
         state.set_attr(self.quest_go, "href", href)
 
         # the map + the chosen land
@@ -103,7 +103,7 @@ class Journey(JourneyTemplate):
         else:
             self.daily_text.text = ("Today: %s. One battle a day, the same for every player, open whatever your progress. "
                                     "Clear it for bonus sprouts; keep a streak for more." % where)
-            self.daily_go_text.text = "⚡ Fight today's gauntlet"
+            self.daily_go_text.text = "Fight today's gauntlet"
         s = int(d.get("streak") or 0)
         self.daily_streak.text = "🔥 %d-day streak" % s if s else "No streak yet"
         self.days_panel.items = d["cal"]
@@ -123,8 +123,8 @@ class Journey(JourneyTemplate):
             self.run_go_text.text = "▶ Carry on"
             state.set_attr(self.run_go, "href", router.href("play", nxt["tid"]))
         else:
-            self.run_text.text = ("Pick 10, 20 or 30 minutes. Battles from your journey chain back to back, with breathers "
-                                  "in between and a sweat break about every ten minutes.")
+            self.run_text.text = ("A warm-up, battles from your journey back to back with breathers in between, "
+                                  "and a cool-down.")
 
     @handle("run_start", "click")
     def run_start_click(self, **event_args):

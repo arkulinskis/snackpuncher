@@ -13,6 +13,7 @@ LOVE = {"legs": "Your legs could use some love", "core": "Your core is under-wor
         "chest": "Your chest could use more hooks", "back": "Your back wants some hammer fists",
         "arms": "Your arms want more uppercuts", "shoulders": "Your shoulders want more jabs"}
 INTENSITIES = ["gentle", "steady", "beast"]
+BODIES = ["stand", "low", "seated"]
 
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -38,6 +39,12 @@ class Workout(WorkoutTemplate):
         for key, btn in self._buttons.items():
             btn.tag = key
             btn.add_event_handler("click", self._intensity_click)
+        self._bodies = {"stand": self.b_stand, "low": self.b_low, "seated": self.b_seated}
+        for key, btn in self._bodies.items():
+            btn.tag = key
+            btn.add_event_handler("click", self._body_click)
+        self.dom_nodes["ghosts"].addEventListener("click", anvil.js.report_exceptions(self._ghost_click))
+        self.dom_nodes["lite"].addEventListener("change", anvil.js.report_exceptions(self._lite))
         for node, label in ((self.dom_nodes["music"], self.music_val), (self.dom_nodes["sfx"], self.sfx_val)):
             node.addEventListener("input", anvil.js.report_exceptions(lambda e, label=label: self._range(e, label)))
         state.set_control_attr(self.weight_box, "min", 30)
@@ -48,6 +55,7 @@ class Workout(WorkoutTemplate):
         self._summary = bool(args) and args[0] == "run"  # #workout/run: the end of a workout run (sp-play.js links here)
         self._draw()
         self._settings()
+        self._ghosts()
 
     @handle("", "show")
     def form_show(self, **event_args):
@@ -112,7 +120,10 @@ class Workout(WorkoutTemplate):
         s = self.g["progress"]["settings"]
         self.intensity = s.get("intensity") or "steady"
         self._show_intensity()
-        self.seated_box.checked = bool(s.get("seated"))
+        self.body = "seated" if s.get("seated") else "low" if s.get("low") else "stand"
+        self._show_body()
+        self.listen_box.checked = s.get("listen") is not False
+        self.dom_nodes["lite"].checked = window.UI.store.get("gfx", "auto") == "med"
         self.nofail_box.checked = bool(s.get("nofail"))
         self.weight_box.text = s.get("weight") if s.get("weight") else ""
         for node, label, key in ((self.dom_nodes["music"], self.music_val, "music"), (self.dom_nodes["sfx"], self.sfx_val, "sfx")):
@@ -129,13 +140,55 @@ class Workout(WorkoutTemplate):
         self.intensity = sender.tag
         self._show_intensity()
 
+    def _body_click(self, sender, **event_args):
+        self.body = sender.tag
+        self._show_body()
+
+    def _show_body(self):
+        for key, btn in self._bodies.items():
+            btn.role = ["seg", "on"] if key == self.body else ["seg"]
+        self.body_note.text = self.g["content"]["body"][self.body]["removed"]
+
+    def _lite(self, event):
+        window.UI.store.set("gfx", "med" if event.target.checked else "auto")
+
+    def _ghosts(self):
+        """The links to your ghosts (server_code/Ghosts.py): who may fight them, until when, and a button to delete each."""
+        r = anvil.server.call("my_ghosts")
+        self.ghost_box.visible = bool(r["ghosts"])
+        self.ghost_note.text = "%d of %d in use. Anyone with a link can fight that battle until it ends." % (len(r["ghosts"]), r["limit"])
+        esc = window.UI.esc
+        self.dom_nodes["ghosts"].innerHTML = "".join(
+            '<div class="sn-ghostrow"><div><b>%s</b><span>%s points · fought %s · ends %s</span></div>'
+            '<button type="button" class="ui-btn ghost sm" data-g="%s" data-do="copy">Copy</button>'
+            '<button type="button" class="ui-btn ghost sm" data-g="%s" data-do="del" aria-label="Delete this link">Delete</button></div>' % (
+                esc(self._terr_name(x["territory"])), sp.number(x["score"]), state.plural(x["fights"], "time"), state.short_date(x["expires"]),
+                x["token"] + "|" + x["territory"], x["token"]) for x in r["ghosts"])
+
+    def _terr_name(self, tid):
+        t, _ = sp.terr(self.g, tid)
+        return t["name"] if t else sp.extra_name(self.g, tid)
+
+    def _ghost_click(self, event):
+        b = event.target.closest("[data-g]") if event.target else None
+        if not b:
+            return
+        v = str(b.getAttribute("data-g"))
+        if b.getAttribute("data-do") == "copy":
+            token, tid = v.split("|")
+            window.SP.copy(window.location.origin + window.location.pathname + router.href("play", tid, "ghost", token))
+            state.toast("Link copied", "ok")
+        elif state.call("ghost_delete", v):
+            state.toast("Link deleted. Nobody can open it any more.", "ok")
+            self._ghosts()
+
     def _range(self, event, label):
         label.text = str(int(round(float(event.target.value) * 100)))
 
     @handle("save_button", "click")
     def save_button_click(self, **event_args):
         weight = self.weight_box.text
-        r = state.call("save_settings", {"intensity": self.intensity, "seated": self.seated_box.checked,
+        r = state.call("save_settings", {"intensity": self.intensity, "seated": self.body == "seated", "low": self.body == "low", "listen": self.listen_box.checked,
                                          "nofail": self.nofail_box.checked, "weight": weight if weight not in (None, "") else None,
                                          "music": float(self.dom_nodes["music"].value), "sfx": float(self.dom_nodes["sfx"].value)})
         if r:

@@ -11,6 +11,7 @@ counters on the landing page ("villagers saved so far"). Their progress is playe
 import datetime as dt
 import random
 
+import anvil.tables as tables
 from anvil.tables import app_tables
 
 from . import common as C
@@ -34,6 +35,12 @@ def state():
 def ensure_loaded():
     """Call from the app's main data callables: loads the demo once, unless an admin removed it."""
     if state() == "never":
+        _first_load()
+
+
+@tables.in_transaction
+def _first_load():
+    if state() == "never":   # asked again inside the transaction: two first visitors at once load it only once
         load()
 
 

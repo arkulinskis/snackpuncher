@@ -31,9 +31,27 @@ def _who():
     return me["id"] if me else "guest"
 
 
+def _fetch():
+    """The world and your save. The world alone is kept on the device, so the game also starts without a connection
+    (as a guest, with what guests may play)."""
+    store = window.localStorage
+    try:
+        g = anvil.server.call("get_game")
+    except anvil.server.AppOfflineError:
+        kept = store.getItem("sp_world")
+        if not kept:
+            raise
+        return {"content": json.loads(kept), "progress": None}
+    try:
+        store.setItem("sp_world", json.dumps(g["content"]))
+    except Exception as e:   # a full or blocked store: only the offline start is lost
+        print("world not kept for offline: %r" % e)
+    return g
+
+
 def game(force=False):
     if force or _cache["game"] is None or _cache["who"] != _who():
-        g = anvil.server.call("get_game")
+        g = _fetch()
         _cache["game"], _cache["who"] = g, _who()
         window.SP.prime(js_value(g))
     return _cache["game"]
@@ -61,7 +79,7 @@ def set_settings(settings):
 # ---------------------------------------------------------------- workout runs (kept in the browser by sp.js: SP.run)
 def start_run(plan):
     """Keep a plan from Game.plan_run as the current run (the battle engine follows it)."""
-    keep = {k: plan.get(k) for k in ("started", "minutes", "seconds", "breaks", "steps")}
+    keep = {k: plan.get(k) for k in ("started", "minutes", "seconds", "breaks", "warm", "cool", "steps")}
     keep["i"] = 0
     window.SP.setRun(js_value(keep))
 
@@ -84,16 +102,29 @@ def end_run():
     window.SP.endRun()
 
 
+BODY = {"stand": "", "low": " · low impact", "seated": " · seated"}
+
+
+def extra_name(g, tid):
+    """The battles that are not on the map: training, the Daily, the Move of the week, Big Bun."""
+    if tid.startswith("combo:"):
+        own = (g.get("progress") or {}).get("combos") or []
+        c = next((c for c in list(g["content"].get("combos") or []) + list(own) if c["key"] == tid[6:]), None)
+        return "🍔 Big Bun: " + (c["name"] if c else "a combination")
+    return {"training": "The Training Yard", "daily": "⚡ Daily Gauntlet", "weekly": "🥊 Move of the week"}.get(tid) or tid
+
+
 def battle_row(g, r):
     """A logged battle (workout_stats "recent", run_summary "list") -> an Items/BattleRow item."""
     tt, _ = terr(g, r["territory"])
-    name = tt["name"] if tt else ({"training": "The Training Yard", "daily": "⚡ Daily Gauntlet"}.get(r["territory"]) or r["territory"])
+    name = tt["name"] if tt else extra_name(g, r["territory"])
     mins = round((r["seconds"] or 0) / 6) / 10
     if r.get("intensity") == "follow":
         meta = "%s · %s min · %d kcal · 🧍 Follow-along" % (state.ago(r["when"]), mins, round(r["kcal"] or 0))
         return {"name": name, "meta": meta, "stars": "", "n": 0}
-    meta = "%s · %s min · %d kcal · %d%% · %s" % (state.ago(r["when"]), mins, round(r["kcal"] or 0),
-                                                round((r["accuracy"] or 0) * 100), r["intensity"])
+    how = BODY.get(r.get("mode") or "stand", "")   # stars and records say which way they were won
+    meta = "%s · %s min · %d kcal · %d%% · %s%s" % (state.ago(r["when"]), mins, round(r["kcal"] or 0),
+                                                  round((r["accuracy"] or 0) * 100), r["intensity"], how)
     return {"name": name, "meta": meta, "stars": stars_text(r["stars"]), "n": int(r["stars"] or 0)}
 
 
@@ -183,11 +214,18 @@ def _go(target_hash):
         window.location.hash = target_hash
 
 
+def _lifetime(feature=None):
+    """The one-time offer, opened from the battle screen (more ghost links, the combo book)."""
+    from . import lifetime
+    lifetime.offer(feature)
+
+
 def setup():
     window.SP_BRIDGE = _bridge
     window.SP.host = js_value({})
     window.SP.host["toast"] = _toast
     window.SP.host["go"] = _go
+    window.SP.host["lifetime"] = _lifetime
 
 
 def sync_me():

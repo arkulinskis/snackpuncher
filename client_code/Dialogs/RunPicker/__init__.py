@@ -5,7 +5,7 @@ from ._anvil_designer import RunPickerTemplate
 from ... import sp, state
 
 
-def open_picker(minutes=20):
+def open_picker(minutes=12):
     """Show the picker; on Start keep the plan as the current run and open its first battle."""
     plan = alert(RunPicker(minutes=minutes), buttons=[], role="app-dialog", dismissible=True)
     if plan and plan.get("steps"):
@@ -24,13 +24,13 @@ def _offline(message) -> dict:
     return {"ok": False, "error": message}
 
 class RunPicker(RunPickerTemplate):
-    """Journey / Workout -> "Start a workout run": pick 10, 20 or 30 minutes and see the planned battles
+    """Journey / Workout -> "Plan a session": pick 5, 12, 20 or 30 minutes and see the planned battles
     (Game.plan_run). Closes with the plan when the player presses Start, else None."""
 
-    def __init__(self, minutes=20, **properties):
+    def __init__(self, minutes=12, **properties):
         super().__init__(**properties)
         self.plan = None
-        self._buttons = {10: self.m10, 20: self.m20, 30: self.m30}
+        self._buttons = {5: self.m5, 12: self.m12, 20: self.m20, 30: self.m30}
         for m, btn in self._buttons.items():
             btn.tag = m
             btn.add_event_handler("click", self._pick)
@@ -67,10 +67,11 @@ class RunPicker(RunPickerTemplate):
         self.plan = r
         steps = r["steps"]
         self.total.text = "About %d minutes · %s" % (round(r["seconds"] / 60.0), state.plural(len(steps), "battle"))
-        bits = ["breathers between battles"]
+        bits = ["a %d-second warm-up" % r["warm"], "breathers", "a %d-second cool-down" % r["cool"]] if len(steps) > 1 else [
+            "a %d-second warm-up" % r["warm"], "a %d-second cool-down" % r["cool"]]
         if r.get("breaks"):
-            bits.append(state.plural(r["breaks"], "sweat break"))
-        self.detail.text = "Includes " + " and ".join(bits) + "."
+            bits.insert(1, state.plural(r["breaks"], "sweat break"))
+        self.detail.text = "Includes " + ", ".join(bits[:-1]) + " and " + bits[-1] + "."
         self.steps_panel.items = [{"n": str(i + 1), "emoji": s["emoji"], "name": s["name"] + (" (boss)" if s.get("boss") else ""),
                                    "meta": "%s · %s" % (s["land"], s["why"]), "mins": "%s min" % max(1, round(s["seconds"] / 60.0)),
                                    "sweat": s.get("sweat") and i < len(steps) - 1} for i, s in enumerate(steps)]

@@ -1,5 +1,6 @@
 from anvil import *
 import anvil.js
+from anvil.js import window
 
 from ._anvil_designer import LandMapTemplate
 from ... import sp
@@ -12,16 +13,22 @@ def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+NULL = anvil.js.call(window.Function("return null"))  # "no JS object yet", typed for the validator
+
+
 class LandMap(LandMapTemplate):
-    """The map of Nourra on the Journey page: an SVG drawing (a picture, so it is drawn as one piece of markup)."""
+    """The map of Nourra on the Journey page: a 3D landscape of the ten lands (SP.mapStage in sn-nd.js) with real buttons on
+    it. The SVG drawing underneath is the version without WebGL."""
 
     def __init__(self, **properties):
         super().__init__(**properties)
+        self.stage = NULL
         host = self.dom_nodes["host"]
         host.addEventListener("click", anvil.js.report_exceptions(self._click))
         host.addEventListener("keydown", anvil.js.report_exceptions(self._key))
 
     def draw(self, c, p, sel):
+        rows = []
         road = "M" + " L ".join("%d %d" % q for q in PTS)
         parts = ['<svg viewBox="0 0 1000 600" role="group" aria-label="Map of Nourra">',
                  '<path class="road" d="%s"/>' % road, '<text class="compass" x="930" y="80" aria-hidden="true">🧭</text>']
@@ -43,8 +50,26 @@ class LandMap(LandMapTemplate):
             if is_open:
                 parts.append('<text class="st" x="%d" y="%d" aria-hidden="true">★ %d/15</text>' % (x, y - 56, stars))
             parts.append("</g>")
+            rows.append({"key": L["key"], "name": L["name"].replace("The ", ""), "emoji": L["emoji"] if is_open else "🔒", "label": label,
+                         "ground": L["ground"], "open": is_open, "cur": cur, "sel": sel == L["key"], "stars": stars,
+                         "flags": [sp.stars_of(p, t["id"]) for t in terrs]})
         parts.append("</svg>")
-        self.dom_nodes["host"].innerHTML = "".join(parts)
+        if self.stage is not None:   # already drawn: only the progress changes
+            self.stage.set(sp.js_value(rows))
+            return
+        self.dom_nodes["host"].innerHTML = '<div class="sn-map"><div class="nd-still">%s</div></div>' % "".join(parts)
+        self._rows = rows
+
+    @handle("", "show")
+    def form_show(self, **event_args):
+        if self.stage is None:
+            self.stage = window.SP.mapStage(self.dom_nodes["host"].firstElementChild, sp.js_value(self._rows))
+
+    @handle("", "hide")
+    def form_hide(self, **event_args):
+        if self.stage is not None:
+            self.stage.dispose()
+            self.stage = NULL
 
     def _pick(self, event):
         node = event.target.closest("[data-land]") if event.target and getattr(event.target, "closest", None) else None

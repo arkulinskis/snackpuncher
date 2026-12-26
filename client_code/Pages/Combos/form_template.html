@@ -1,0 +1,38 @@
+<anvil-form layout="Snackpuncher.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap sn-combos">
+      <div class="ui-page-head"><div><h1>Big Bun's combinations</h1><p class="muted">Real boxing, one punch at a time. He shows it, you give it back; every clean round knocks him back.</p></div></div>
+      <div class="nd-split sn-book">
+        <div class="sn-figwrap">
+          <div class="sn-fig sn-fig-bun" anvil:dom-node="stage"><img class="nd-still sn-fig-still" src="_/theme/sn-bun.webp" alt=""></div>
+          <div class="sn-now"><anvil-component type="Label" name="now_num" prop:role='["sn-num"]'></anvil-component><anvil-component type="Label" name="now_steps"></anvil-component></div>
+        </div>
+        <div>
+          <div class="nd-rows sn-list" role="group" aria-label="Combinations" anvil:dom-node="list"></div>
+          <div class="sn-cta">
+            <anvil-component type="Button" name="learn" prop:text="Learn it with Big Bun" prop:role='["btn", "btn-primary", "btn-lg"]'></anvil-component>
+            <anvil-component type="Button" name="drop" prop:text="Delete this one" prop:role='["btn", "btn-ghost", "btn-sm"]'></anvil-component>
+          </div>
+        </div>
+      </div>
+
+      <section class="nd-flow sn-make" aria-labelledby="sn-make-h">
+        <h2 id="sn-make-h">Make your own</h2>
+        <p class="muted">Tap 2 to 6 moves. Big Bun learns it and teaches it back to you.</p>
+        <div class="sn-pads" anvil:dom-node="pads">
+          <button type="button" data-m="jab:lead">Jab</button><button type="button" data-m="jab:rear">Cross</button>
+          <button type="button" data-m="hook:lead">Lead hook</button><button type="button" data-m="hook:rear">Rear hook</button>
+          <button type="button" data-m="uppercut:lead">Lead uppercut</button><button type="button" data-m="uppercut:rear">Rear uppercut</button>
+          <button type="button" data-m="hammer:rear">Hammer fist</button><button type="button" data-m="lean:lead">Slip</button><button type="button" data-m="block:lead">Block</button>
+        </div>
+        <ol class="sn-seq" anvil:dom-node="seq" aria-live="polite"></ol>
+        <div class="sn-saverow">
+          <label class="ui-field"><span>Name</span><anvil-component type="TextBox" name="name_box" prop:placeholder="Sunday special"></anvil-component></label>
+          <anvil-component type="Button" name="undo" prop:text="Undo" prop:role='["btn", "btn-ghost"]'></anvil-component>
+          <anvil-component type="Button" name="save" prop:text="Save the combination" prop:role='["btn", "btn-ghost"]'></anvil-component>
+        </div>
+        <anvil-component type="Label" name="make_note" prop:role='["fine-print"]'></anvil-component>
+      </section>
+    </div>
+  </anvil-block>
+</anvil-form>

@@ -5,7 +5,7 @@ import anvil.js
 from anvil.js import window
 
 from ._anvil_designer import ShellTemplate
-from ... import auth, router, state
+from ... import auth, lifetime, router, state
 
 THEMES = ["auto", "light", "dark"]
 
@@ -48,6 +48,7 @@ class Shell(ShellTemplate):
             self.menu_name.text = me.get("name") or ""
             self.menu_email.text = me.get("email") or ""
             self.admin_link.visible = bool(me.get("is_admin"))
+            self.life_link.visible = lifetime.gate_on()
         self._show_theme()
 
     # ---- account menu
@@ -85,6 +86,10 @@ class Shell(ShellTemplate):
     def feedback_click(self, event):
         self.menu.visible = False
         state.feedback()
+
+    def lifetime_click(self, event):
+        self.menu.visible = False
+        lifetime.offer()
 
     def sign_out_click(self, event):
         auth.sign_out()

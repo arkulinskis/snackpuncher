@@ -30,9 +30,19 @@
   SP.terr = function (tid) {
     if (tid === 'training') return { t: { id: 'training', n: 0, name: 'The Training Yard', boss: false, villager: null, items: [] }, land: LANDS.meadow, training: true };
     if (tid === 'daily') {   // the Daily Gauntlet (Game.daily_info): today's land + territory, the same for everyone
-      var d = cache && cache.progress && cache.progress.daily, DL = d && LANDS[d.land];
+      var d = (cache && cache.progress && cache.progress.daily) || (SP.ghost && SP.ghost.daily), DL = d && LANDS[d.land];
       if (!DL) return null;
       return { t: { id: 'daily', n: d.n, name: 'Daily Gauntlet: ' + d.name, boss: false, villager: null, items: [] }, land: DL, daily: true, day: d.day };
+    }
+    if (tid === 'weekly') {   // the Move of the week in one fight (drills.weekly)
+      var w = cache && cache.content.weekly, WL = w && LANDS[w.land];
+      if (!WL) return null;
+      return { t: { id: 'weekly', n: 1, name: w.name, boss: false, villager: null, items: [] }, land: WL, weekly: w, day: w.week, free: true };
+    }
+    if (/^combo:/.test(tid)) {
+      var co = SP.combo(tid.slice(6));
+      if (!co || !co.steps) return null;
+      return { t: { id: tid, n: 1, name: 'Big Bun: ' + co.name, boss: true, villager: null, items: [] }, land: LANDS.salt, combo: co, free: true };
     }
     return TERR[tid] || null;
   };
@@ -61,7 +71,7 @@
   /* The run step this battle is, or null: {i, n, step, next, left (seconds still to go after this one)}. */
   SP.runStep = function (tid) {
     var r = SP.run();
-    if (!r || r.steps[r.i].tid !== tid) return null;
+    if (!r || (!UI.me && !r.guest) || r.steps[r.i].tid !== tid) return null;
     var left = 0;
     for (var k = r.i + 1; k < r.steps.length; k++) left += r.steps[k].seconds + 25;
     return { i: r.i, n: r.steps.length, step: r.steps[r.i], next: r.steps[r.i + 1] || null, left: left };
@@ -69,6 +79,7 @@
   SP.battleSeconds = function (tid) {   // same formula as Game.battle_seconds
     var info = SP.terr(tid);
     if (!info || info.training) return 105;
+    if (info.combo) return 120;
     var n = info.t.n;
     return 72 + info.land.index * 7 + (n - 1) * 4 + (info.t.boss ? 40 : 0) + (info.t.villager ? 8 : 2);
   };
@@ -115,11 +126,20 @@
     return { url: url, send: 'https://www.oculus.com/open_url/?url=' + encodeURIComponent(url), host: location.host };
   };
   SP.starsOf = function (tid) { var p = SP.prog(); return p && p.terr[tid] ? (p.terr[tid].stars || 0) : 0; };
-  SP.unlocked = function (tid) { var p = SP.prog(); return tid === 'training' || (tid === 'daily' && !!(p && p.daily)) || !!(p && p.unlocked.indexOf(tid) >= 0); };
-  SP.GUEST_SETTINGS = { intensity: 'steady', seated: false, nofail: false, weight: null, music: 0.7, sfx: 0.9, skin: 'classic', passthrough: false };
+  SP.unlocked = function (tid) { var p = SP.prog(); return tid === 'training' || tid === 'weekly' || /^combo:/.test(tid) || (SP.ghost && SP.ghost.tid === tid) || (tid === 'daily' && !!(p && p.daily)) || !!(p && p.unlocked.indexOf(tid) >= 0); };
+  SP.GUEST_SETTINGS = { intensity: 'steady', seated: false, nofail: false, weight: null, music: 0.7, sfx: 0.9, skin: 'classic', passthrough: false, low: false, lead: 'L', listen: true, pace: 0 };
   SP.settings = function () {
     var p = SP.prog();
-    return p ? p.settings : Object.assign({}, SP.GUEST_SETTINGS, UI.store.get('guest_settings', {}));
+    return Object.assign({}, SP.GUEST_SETTINGS, p ? p.settings : UI.store.get('guest_settings', {}));
+  };
+  /* The settings a battle is fought with: a ghost's battle takes the ghost's intensity, so both of you meet the same snacks. */
+  SP.fightSettings = function () { var s = SP.settings(); return SP.ghost ? Object.assign({}, s, { intensity: SP.ghost.rec.intensity || s.intensity }) : s; };
+  /* The address of a battle: '#play/meadow-2', '#play/combo/one-two-hook', '#play/weekly'. */
+  SP.battleHash = function (tid) { return '#play/' + (/^combo:/.test(tid) ? 'combo/' + encodeURIComponent(tid.slice(6)) : tid); };
+  /* A 5-minute session for a guest, made here because nothing is stored for guests: warm-up, the Move of the week, Big Bun, cool-down. */
+  SP.guestRun = function () {
+    function s(tid, why) { var i = SP.terr(tid); return { tid: tid, name: i.t.name, emoji: tid === 'weekly' ? '🥊' : '🍔', land: i.land.name, why: why, seconds: SP.battleSeconds(tid), boss: false, sweat: false }; }
+    return SP.setRun({ guest: true, minutes: 5, seconds: 300, breaks: 0, warm: 40, cool: 30, steps: [s('weekly', 'The Move of the week'), s('combo:one-two-hook', 'A real combination with Big Bun')] });
   };
   SP.stars = function (n, max) {
     max = max || 3; var s = '';
@@ -167,17 +187,56 @@
      are fresh, never repeats a move more than twice in a row, and alternates hands. */
   var BODY = { duck: 1, lean: 1, block: 1 };
   SP.isBody = function (m) { return !!BODY[m]; };
+  /* How you play with your body: 'stand', 'low' (no squats, no lunges) or 'seated'. The same rule as Game.mode_of. */
+  SP.bodyMode = function (st) { return st.seated ? 'seated' : st.low ? 'low' : 'stand'; };
+  /* What to go easy on today (the shoulder check; this browser, until midnight): a muscle key or ''. */
+  SP.today = function () { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  SP.sore = function (set) {
+    if (set != null) UI.store.set('sp_sore', { day: SP.today(), m: set });
+    var s = UI.store.get('sp_sore', null); return s && s.day === SP.today() ? s.m : '';
+  };
+  /* The pace of "difficulty that listens": 1 step = 5% quicker snacks and a little more (or less) to punch. Never the Daily,
+     never the Training Yard; a friend's ghost brings the pace of its own battle (SP.ghostPace, sn-ghost.js). */
+  SP.paceOf = function (tid, st) {
+    if (tid === 'daily') return 0;
+    if (SP.ghostPace != null) return SP.ghostPace;
+    return tid === 'training' || st.listen === false ? 0 : Math.max(-4, Math.min(4, st.pace || 0));
+  };
+  /* After a battle: how the next one changes, and why. Returns {from, to, why} or null when it stays as it is.
+     Only between battles, only for the player's own fights. */
+  SP.listen = function (tid, st, res) {
+    if (tid === 'daily' || tid === 'training' || st.listen === false || SP.ghostPace != null || !(res.total >= 10)) return null;
+    var from = Math.max(-4, Math.min(4, st.pace || 0)), pct = Math.round(res.acc * 100), to = from;
+    if (res.failed || pct < 50) to = from - 2; else if (pct < 70) to = from - 1; else if (pct >= 92 && res.weak <= res.total * 0.12) to = from + 1;
+    to = Math.max(-4, Math.min(4, to));
+    if (to === from) return null;
+    var name = Math.abs(to - from) * 5 + '%';
+    return { from: from, to: to, why: to > from ? 'You landed ' + pct + '% of the snacks, so the next battle is ' + name + ' quicker.'
+      : (res.failed ? 'You ran out of vigor' : 'You landed ' + pct + '%') + ', so the next battle is ' + name + ' slower.' };
+  };
+  /* Big Bun's fight ('combo:<key>') is made while it runs (sp-play.js): here only its frame, for the menu. */
+  SP.combo = function (key) {
+    var c = cache && cache.content; if (!c || !c.combos) return null;
+    return c.combos.concat((cache.progress && cache.progress.combos) || []).filter(function (x) { return x.key === key; })[0] || null;
+  };
   SP.chart = function (tid, settings) {
     var c = cache.content, info = SP.terr(tid), land = info.land, isTraining = !!info.training;
     var inten = c.intensity[settings.intensity] || c.intensity.steady;
-    var rnd = SP.rng(SP.hash(tid + (info.day ? '@' + info.day : '') + '|' + settings.intensity + '|' + (settings.seated ? 's' : 'u')));
+    var rnd = SP.rng(SP.hash(tid + (info.day ? '@' + info.day : '') + '|' + settings.intensity + '|' + ({ seated: 's', low: 'l' }[SP.bodyMode(settings)] || 'u')));
     var n = info.t.n || 1, li = land.index, boss = !!info.t.boss;
     var bpm = isTraining ? 92 : land.bpm + (n - 1) * 2;
     var secs = isTraining ? 84 : 72 + li * 7 + (n - 1) * 4 + (boss ? 40 : 0);
+    var mode = SP.bodyMode(settings), pace = SP.paceOf(tid, settings), sore = info.daily ? '' : SP.sore();
+    var leadS = inten.lead * (1 - 0.05 * pace), density = Math.min(1, inten.density * (1 + 0.05 * pace));
+    if (info.combo) {
+      var cs = SP.comboSteps(info.combo, settings.lead), cnt = [];
+      cs.forEach(function (s) { cnt.push({ b: 0, move: s.move, hand: s.hand }); });
+      return { bpm: c.combo_bpm, spb: 60 / c.combo_bpm, beats: 400, intro: 4, events: cnt, lead: Math.max(1.9, inten.lead), boss: false, combo: cs, secs: 60 / c.combo_bpm * (cs.length * 24 + 40) };
+    }
     var spb = 60 / bpm, beats = Math.floor(secs / spb), intro = 8;
     var events = [];
     var allowed = (isTraining ? ['jab', 'duck', 'lean', 'uppercut', 'hook', 'hammer', 'lunge', 'block'] : land.moves).filter(function (m) {
-      return !(settings.seated && (m === 'duck' || m === 'lunge'));
+      return !(mode !== 'stand' && (m === 'duck' || m === 'lunge'));
     });
     var enemies = land.enemies;
     function enemy() { return enemies[Math.floor(rnd() * enemies.length)]; }
@@ -191,6 +250,7 @@
     function push(b, m, extra) {
       var e = { b: b, move: m, hand: hand(m), enemy: enemy() };
       if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; });
+      if (info.weekly && m === info.weekly.move && info.weekly.hand !== 'both') { var ld = settings.lead === 'R' ? 'R' : 'L'; e.hand = info.weekly.hand === 'lead' ? ld : ld === 'L' ? 'R' : 'L'; }
       events.push(e);
       return e;
     }
@@ -208,7 +268,7 @@
       var mixMoves = allowed;
       for (var k = 0; k < 18 && b < beats - 2; k++) { var mm = mixMoves[k % mixMoves.length]; push(b, mm); b += BODY[mm] ? 2 : 1.5; }
       beats = Math.ceil(b + 4);
-      return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: inten.lead + 0.2, boss: false, secs: beats * spb };
+      return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: inten.lead + 0.2, boss: false, mode: mode, secs: beats * spb };
     }
 
     var load = {}; c.muscles.forEach(function (m) { load[m[0]] = 0; });
@@ -218,7 +278,7 @@
       Object.keys(load).forEach(function (m) { load[m] *= 0.9; });
       var ph = bt / beats;
       if ((bt - intro) % 32 >= 29) continue;                       // a breather every 32 beats
-      var dens = ph < 0.12 ? 0.5 : ph > 0.9 ? 0.45 : inten.density;
+      var dens = ph < 0.12 ? 0.5 : ph > 0.9 ? 0.45 : density;
       if (boss && ph > 0.4 && ph < 0.85) dens = Math.min(1, dens + 0.1);
       if (rnd() > dens) continue;
       if (bt - lastBody < 2) continue;                              // room around ducks, leans and blocks
@@ -227,7 +287,9 @@
         if (land.emphasis.indexOf(m) >= 0) w *= BODY[m] ? 3 : 2;
         var tired = 0; Object.keys(mv.muscles).forEach(function (mu) { tired += mv.muscles[mu] * load[mu]; });
         w /= 1 + 1.4 * tired;
-        if (m === last && run >= 2) w = 0;
+        if (sore && mv.muscles[sore]) w *= Math.max(0.12, 1 - mv.muscles[sore] * 1.6);   // easy on what is sore today
+        if (info.weekly) w *= m === info.weekly.move ? 7 : BODY[m] ? 0.6 : 1;
+        if (m === last && run >= (info.weekly ? 4 : 2)) w = 0;
         if (BODY[m] && bt - lastB < 2) w = 0;
         if (ph < 0.12 && (m === 'lunge' || m === 'block')) w *= 0.3;
         return w;
@@ -245,7 +307,7 @@
         events.push({ b: bt + 0.5, move: pick, hand: other, enemy: enemy() });
       }
     }
-    return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: inten.lead, boss: boss, secs: beats * spb };
+    return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: leadS, boss: boss, mode: mode, pace: pace, secs: beats * spb };
   };
 
   /* ------------------------------------------------------------------ three.js on demand */
@@ -483,14 +545,50 @@
       }
     };
     SP.FOODS = Object.keys(FOOD);
-    function food(kind) {
+    /* A snack. In battle the parts are baked (2026-12-26): everything matt becomes one mesh with vertex colours, everything shiny another,
+       so a snack costs about 4 draw calls instead of 10 to 17. The rolling pupils and see-through parts stay separate.
+       raw = the separate parts (bosses lose their toppings one by one). */
+    var baked = {}, bakeMat = null;
+    function food(kind, raw) {
       var g = new T.Group();
-      (FOOD[kind] || FOOD.burger)(g);
+      if (!raw) {
+        var k = baked[kind] || (baked[kind] = bake(kind));
+        k.meshes.forEach(function (m) { var c = m.clone(); c.castShadow = kit.shadows; g.add(c); });
+        g.userData.pupils = k.pupils.map(function (m) { var c = m.clone(); c.userData = { base: m.userData.base.clone() }; g.add(c); return c; });
+        g.userData.colors = k.colors;
+      } else (FOOD[kind] || FOOD.burger)(g);
       g.userData.kind = kind;
       return g;
     }
+    function bake(kind) {
+      var src = new T.Group(); (FOOD[kind] || FOOD.burger)(src); src.updateMatrixWorld(true);
+      if (!bakeMat) bakeMat = [new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6 }), new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.16 })];
+      var piles = [[], []], out = { meshes: [], pupils: src.userData.pupils || [], colors: [] };
+      src.children.slice().forEach(function (m) {
+        var c = m.material, hex = c.color ? '#' + c.color.getHexString() : '';
+        if (hex && hex !== '#ffffff' && hex !== '#1b130c' && out.colors.length < 4 && out.colors.indexOf(hex) < 0) out.colors.push(hex);
+        if (out.pupils.indexOf(m) >= 0) return;
+        if (c.transparent || c.metalness > 0.3 || c.side === T.DoubleSide || (c.emissive && c.emissive.getHex())) { out.meshes.push(m); return; }
+        piles[c.roughness < 0.3 ? 1 : 0].push(m);
+      });
+      piles.forEach(function (list, i) {
+        if (!list.length) return;
+        var parts = list.map(function (m) { m.updateMatrix(); var q = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()); q.applyMatrix4(m.matrix); return q; });
+        var n = parts.reduce(function (a, q) { return a + q.attributes.position.count; }, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), at = 0;
+        parts.forEach(function (q, j) {
+          var c = list[j].material.color, N = q.attributes.position.count;
+          pos.set(q.attributes.position.array, at * 3); nor.set(q.attributes.normal.array, at * 3);
+          for (var v = at; v < at + N; v++) { col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; }
+          at += N; q.dispose();
+        });
+        var ge = new T.BufferGeometry();
+        ge.setAttribute('position', new T.BufferAttribute(pos, 3)); ge.setAttribute('normal', new T.BufferAttribute(nor, 3)); ge.setAttribute('color', new T.BufferAttribute(col, 3));
+        out.meshes.push(new T.Mesh(ge, bakeMat[i]));
+      });
+      return out;
+    }
     function boss(kind) {
-      var g = food(kind);
+      var g = food(kind, true);
       if (kind !== 'king') {  // horns and glowing eyes for every boss but the King (he has his crown)
         add(g, G.cone(0.03, 0.09, 5), '#3a2a1a', [-0.06, 0.16, 0], [0, 0, 0.4]);
         add(g, G.cone(0.03, 0.09, 5), '#3a2a1a', [0.06, 0.16, 0], [0, 0, -0.4]);
@@ -654,12 +752,9 @@
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
     var path = new T.Mesh(new T.PlaneGeometry(2.6, 70), wetMaterial(T, land.path, look, U));
     path.rotation.x = -Math.PI / 2; path.position.set(0, 0.006, -34); path.receiveShadow = true; group.add(path);
-    for (var i = 0; i < 18; i++) {  // stepping stones along the path edges
-      [-1, 1].forEach(function (s) {
-        var st = new T.Mesh(G.cyl(0.18, 0.22, 0.08, 6), kit.mat('#a39074', { roughness: 0.4 }));
-        st.position.set(s * 1.45, 0.03, -2 - i * 3.6); st.receiveShadow = true; group.add(st);
-      });
-    }
+    var stones = new T.InstancedMesh(G.cyl(0.18, 0.22, 0.08, 6), kit.mat('#a39074', { roughness: 0.4 }), 36), stM = new T.Matrix4();   // stepping stones along the path edges, one draw call
+    for (var i = 0; i < 36; i++) stones.setMatrixAt(i, stM.makeTranslation((i % 2 ? 1 : -1) * 1.45, 0.03, -2 - Math.floor(i / 2) * 3.6));
+    stones.receiveShadow = true; stones.frustumCulled = false; group.add(stones);
     var circle = new T.Mesh(new T.RingGeometry(0.42, 0.5, 40), new T.MeshBasicMaterial({ color: new T.Color(land.accent).multiplyScalar(1.6), transparent: true, opacity: 0.85 }));
     circle.rotation.x = -Math.PI / 2; circle.position.y = 0.012; group.add(circle);
 
@@ -903,6 +998,11 @@
     A.volumes = function (m, s) { A._mv = m; A._sv = s; if (musicBus) { musicBus.gain.value = m * 0.55; sfxBus.gain.value = s * 0.8; } };
     A.now = function () { return ctx ? ctx.currentTime : performance.now() / 1000; };
     A.running = function () { return !!(ctx && ctx.state === 'running'); };
+    A.tap = function () {   // the game's own generated music and hits as a stream, for a clip (sn-clip.js)
+      if (!ctx || !ctx.createMediaStreamDestination) return null;
+      if (!A._tap) { A._tap = ctx.createMediaStreamDestination(); master.connect(A._tap); }
+      return A._tap.stream;
+    };
     A.suspend = function () { if (ctx && ctx.state === 'running') ctx.suspend(); };
     A.resume = function () { if (ctx && ctx.state === 'suspended') ctx.resume(); };
     function env(node, t, a, d, peak) { node.gain.setValueAtTime(0.0001, t); node.gain.exponentialRampToValueAtTime(peak, t + a); node.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
@@ -966,6 +1066,6 @@
     };
     A.boom = function () { if (!ctx) return; var t = ctx.currentTime; tone(sfxBus, 'sine', 90, t, 0.005, 0.6, 1, 30); noise(sfxBus, t, 0.5, 0.6, 'lowpass', 600); };
     A.tick = function () { if (!ctx) return; tone(sfxBus, 'triangle', 880, ctx.currentTime, 0.002, 0.08, 0.2); };
-    A.close = function () { A.stopMusic(); if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; A.ok = false; } };
+    A.close = function () { A.stopMusic(); if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; A.ok = false; A._tap = null; } };
   };
 })();

@@ -13,9 +13,13 @@ from anvil.tables import app_tables
 from . import common as C
 from . import content as W
 from . import DemoData
+from . import Ghosts
+from . import Lifetime
+from . import drills as D
 
 DEFAULT_SETTINGS = {"intensity": "steady", "seated": False, "nofail": False, "weight": None, "music": 0.7, "sfx": 0.9,
-                    "skin": "classic", "passthrough": False}
+                    "skin": "classic", "passthrough": False,
+                    "low": False, "lead": "L", "listen": True, "pace": 0}   # low impact, leading hand, difficulty that listens (2026-12-26)
 MAX_SPROUTS = 10 ** 7
 MIN_ACCURACY = 0.5   # below this a territory is not freed, even in no-fail mode
 DAILY = "daily"      # the Daily Gauntlet: one battle a day, the same for everyone (2026-12-18)
@@ -126,10 +130,7 @@ def apply_daily(save, st, day):
     improve today's best score. Pure: no table access."""
     acc, cleared, stars = grade(st, False)
     kcal = kcal_of(st, save["settings"].get("weight"))
-    punches = sum(v for k, v in st["moves"].items() if k not in ("duck", "lean", "block")) + st["flurry"]
-    tot = save["totals"]
-    tot.update(battles=tot["battles"] + 1, punches=tot["punches"] + punches, kcal=round(tot["kcal"] + kcal, 1),
-               seconds=tot["seconds"] + st["seconds"])
+    punches = _add_totals(save, st, kcal)
     dd = dict(save.get("daily") or {})
     days = list(dd.get("days") or [])
     best = dict(dd.get("best") or {})
@@ -153,6 +154,46 @@ def apply_daily(save, st, day):
                      "best": better and not first and cleared}
 
 
+def mode_of(settings):
+    """standing / low impact / seated, from the settings (seated wins; the browser's SP.bodyMode is the same rule)."""
+    return "seated" if settings.get("seated") else "low" if settings.get("low") else "stand"
+
+
+def extra_of(tid):
+    """'weekly' -> ('weekly', None); 'combo:one-two-hook' -> ('combo', 'one-two-hook'); anything else None."""
+    if tid == "weekly":
+        return "weekly", None
+    if isinstance(tid, str) and tid.startswith("combo:") and len(tid) < 60:
+        return "combo", tid[6:]
+    return None
+
+
+def apply_extra(save, tid, st, day):
+    """A finished Big Bun fight or Move of the week fight: sprouts for the first clear (of the combination, of the week),
+    a few for replays. Doesn't touch the journey. Pure: no table access."""
+    kind, key = extra_of(tid)
+    acc, cleared, stars = grade(st, kind == "combo")
+    kcal = kcal_of(st, save["settings"].get("weight"))
+    punches = _add_totals(save, st, kcal)
+    done = list(save.get("extras") or [])
+    mark = "week:" + D.weekly(day)["week"] if kind == "weekly" else tid
+    first = cleared and mark not in done
+    if first:
+        save["extras"] = (done + [mark])[-200:]
+    sprouts = int((30 if first else 6 if cleared else 3) * (1 + 0.15 * int(save["upgrades"].get("pouch", 0))))
+    save["sprouts"] = min(MAX_SPROUTS, save["sprouts"] + sprouts)
+    return [{"kind": "sprouts", "n": sprouts}], {"acc": acc, "cleared": cleared, "stars": stars, "kcal": kcal, "punches": punches,
+                                                 "first": first}
+
+
+def _add_totals(save, st, kcal):
+    punches = sum(v for k, v in st["moves"].items() if k not in ("duck", "lean", "block")) + st["flurry"]
+    tot = save["totals"]
+    tot.update(battles=tot["battles"] + 1, punches=tot["punches"] + punches, kcal=round(tot["kcal"] + kcal, 1),
+               seconds=tot["seconds"] + st["seconds"])
+    return punches
+
+
 def public_progress(save, user_id=""):
     day = C.now().date().isoformat()
     bounty = bounty_for(save, user_id, day)
@@ -164,7 +205,7 @@ def public_progress(save, user_id=""):
         "forge": forge_open(save), "objective": W.OBJECTIVES[min(save["story"], len(W.OBJECTIVES) - 1)],
         "bounty": bounty, "bounty_claimed": save.get("bounty_day") == day,
         "stars_total": sum(stars_of(save, t) for t in W.territory_ids()),
-        "daily": daily_public(save, day),
+        "daily": daily_public(save, day), "combos": save.get("combos") or [], "extras": save.get("extras") or [],
     }
 
 
@@ -190,7 +231,8 @@ def clean_stats(stats):
     intensity = s.get("intensity") if s.get("intensity") in W.INTENSITY else "steady"
     return {"follow": bool(s.get("follow")), "total": total, "hits": hits, "weak": weak, "misses": total - hits - weak, "max_combo": num("max_combo", 0, total),
             "score": num("score", 0, 10 ** 7), "seconds": num("seconds", 5, 1500), "flurry": num("flurry", 0, 400),
-            "moves": moves, "failed": bool(s.get("failed")), "boss_down": bool(s.get("boss_down")), "intensity": intensity}
+            "moves": moves, "failed": bool(s.get("failed")), "boss_down": bool(s.get("boss_down")), "intensity": intensity,
+            "mode": s.get("mode") if s.get("mode") in D.BODY else "stand"}
 
 
 def grade(st, is_boss):
@@ -206,7 +248,7 @@ def kcal_of(st, weight):
     except (TypeError, ValueError):
         kg = 70.0
     kg = max(30.0, min(250.0, kg))
-    met = W.INTENSITY[st["intensity"]]["met"]
+    met = W.INTENSITY[st["intensity"]]["met"] * D.BODY[st.get("mode") or "stand"]["met"]   # legs out of the work: a lower estimate
     return round(met * kg * st["seconds"] / 3600.0, 1)
 
 
@@ -216,10 +258,7 @@ def apply_result(save, tid, st, user_id="", day=None):
     is_boss = tid.endswith("-5")
     acc, cleared, stars = grade(st, is_boss)
     kcal = kcal_of(st, save["settings"].get("weight"))
-    punches = sum(v for k, v in st["moves"].items() if k not in ("duck", "lean", "block")) + st["flurry"]
-    tot = save["totals"]
-    tot.update(battles=tot["battles"] + 1, punches=tot["punches"] + punches, kcal=round(tot["kcal"] + kcal, 1),
-               seconds=tot["seconds"] + st["seconds"])
+    punches = _add_totals(save, st, kcal)
     rewards = []
     pouch = 1 + 0.15 * int(save["upgrades"].get("pouch", 0))
 
@@ -237,6 +276,9 @@ def apply_result(save, tid, st, user_id="", day=None):
     entry = {"stars": max(int(prev.get("stars") or 0), stars), "best": max(int(prev.get("best") or 0), st["score"]),
              "acc": max(float(prev.get("acc") or 0), acc), "plays": int(prev.get("plays") or 0) + 1,
              "cleared_at": prev.get("cleared_at") or (C.iso(C.now()) if cleared else None)}
+    # which way of playing the best stars and the best score belong to (older entries have neither: they stay as they were)
+    entry["stars_mode"] = st.get("mode", "stand") if stars > int(prev.get("stars") or 0) else prev.get("stars_mode")
+    entry["best_mode"] = st.get("mode", "stand") if st["score"] > int(prev.get("best") or 0) else prev.get("best_mode")
     save["terr"] = dict(save["terr"], **{tid: entry})
 
     if cleared:
@@ -293,7 +335,8 @@ def get_game():
     """The whole world, plus your progress when signed in (None for guests)."""
     DemoData.ensure_loaded()
     user = C.me()
-    out = {"content": W.public(), "progress": None}
+    out = {"content": dict(W.public(), **D.public(Lifetime.unlocked(user))), "progress": None}
+    out["content"]["weekly"] = D.weekly(C.now().date().isoformat())
     if user is not None:
         out["progress"] = public_progress(_load(user), user.get_id())
     return out
@@ -301,17 +344,30 @@ def get_game():
 
 @anvil.server.callable
 def finish_battle(tid, stats):
-    """Record a finished battle and hand out rewards. Guests may finish the Training Yard (nothing is stored)."""
-    if not isinstance(tid, str) or (tid not in (W.TRAINING, DAILY) and W.split_tid(tid) is None):
+    """Record a finished battle and hand out rewards. Guests may finish the Training Yard, the Move of the week, Big Bun's
+    free combination and a friend's ghost (nothing is stored for them)."""
+    extra = extra_of(tid)
+    if not isinstance(tid, str) or (tid not in (W.TRAINING, DAILY) and extra is None and W.split_tid(tid) is None):
         return C.fail("That territory doesn't exist.")
     user = C.me()
     st = clean_stats(stats)
+    ghost = Ghosts.find(stats.get("ghost")) if isinstance(stats, dict) and stats.get("ghost") else None
+    if ghost is not None and ghost["territory"] != tid:
+        ghost = None
+    if extra and extra[0] == "combo":
+        combo = D.combo(extra[1], _load(user) if user is not None else None)
+        if combo is None:
+            return C.fail("That combination isn't in the book.")
+        if not combo.get("free") and not Lifetime.unlocked(user):
+            return dict(C.fail(Lifetime.LOCKED_MESSAGE), lifetime="Big Bun's combo book")
+    if ghost is not None:
+        ghost["fights"] = int(ghost["fights"] or 0) + 1
     if user is None:
-        if tid != W.TRAINING:
+        if tid != W.TRAINING and not extra and ghost is None:
             raise anvil.server.PermissionDenied("Please sign in to save your journey.")
         if st["follow"]:
             return C.ok(guest=True, follow=True, acc=0, cleared=False, stars=0, kcal=kcal_of(st, None), rewards=[], progress=None)
-        acc, cleared, stars = grade(st, False)
+        acc, cleared, stars = grade(st, bool(extra and extra[0] == "combo") or tid.endswith("-5"))
         return C.ok(guest=True, acc=acc, cleared=cleared, stars=stars, kcal=kcal_of(st, None), rewards=[], progress=None)
     if C.rate_limited("battle", 240, 3600):
         return C.fail("That's a lot of battles for one hour. Drink some water and rest a little!")
@@ -321,20 +377,37 @@ def finish_battle(tid, stats):
             return _finish_follow(user, save, tid, st)
         rewards, g = apply_daily(save, st, C.now().date().isoformat())
         _store(user, save)
-        app_tables.battles.add_row(user=user, territory=DAILY, stars=g["stars"], score=st["score"], accuracy=g["acc"],
-                                   seconds=st["seconds"], kcal=g["kcal"], punches=g["punches"], moves=st["moves"],
-                                   intensity=st["intensity"], created=C.now(), is_demo=False)
+        _log(user, DAILY, st, g)
+        return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
+    if extra:
+        if st["follow"]:
+            return _finish_follow(user, save, tid, st)
+        rewards, g = apply_extra(save, tid, st, C.now().date().isoformat())
+        _store(user, save)
+        _log(user, tid, st, g)
         return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
     if not is_unlocked(save, tid):
+        if ghost is not None and not st["follow"]:   # a friend's battle further along the road: it counts as exercise, the journey stays put
+            acc, cleared, stars = grade(st, tid.endswith("-5"))
+            kcal = kcal_of(st, save["settings"].get("weight"))
+            g = {"acc": acc, "cleared": cleared, "stars": stars, "kcal": kcal, "punches": _add_totals(save, st, kcal), "first": False}
+            _store(user, save)
+            _log(user, tid, st, dict(g, stars=0))
+            return C.ok(rewards=[], visiting=True, progress=public_progress(save, user.get_id()), **g)
         return C.fail("That territory is still held by the Horde. Clear the one before it first.")
     if st["follow"]:
         return _finish_follow(user, save, tid, st)
     rewards, g = apply_result(save, tid, st, user.get_id())
     _store(user, save)
-    app_tables.battles.add_row(user=user, territory=tid, stars=g["stars"], score=st["score"], accuracy=g["acc"],
-                               seconds=st["seconds"], kcal=g["kcal"], punches=g["punches"], moves=st["moves"],
-                               intensity=st["intensity"], created=C.now(), is_demo=False)
+    _log(user, tid, st, g)
     return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
+
+
+def _log(user, tid, st, g):
+    """One row in the workout log."""
+    app_tables.battles.add_row(user=user, territory=tid, stars=g["stars"], score=st["score"], accuracy=g["acc"], seconds=st["seconds"],
+                               kcal=g["kcal"], punches=g["punches"], moves=st["moves"], intensity=st["intensity"], mode=st["mode"],
+                               created=C.now(), is_demo=False)
 
 
 def _finish_follow(user, save, tid, st):
@@ -343,8 +416,8 @@ def _finish_follow(user, save, tid, st):
     kcal = kcal_of(st, save["settings"].get("weight"))
     punches = sum(v for k, v in st["moves"].items() if k not in ("duck", "lean", "block")) + st["flurry"]
     app_tables.battles.add_row(user=user, territory=tid, stars=0, score=0, accuracy=0.0, seconds=st["seconds"],
-                               kcal=kcal, punches=punches, moves=st["moves"], intensity="follow", created=C.now(),
-                               is_demo=False)
+                               kcal=kcal, punches=punches, moves=st["moves"], intensity="follow", mode=st["mode"],
+                               created=C.now(), is_demo=False)
     return C.ok(follow=True, acc=0, cleared=False, stars=0, kcal=kcal, punches=punches, rewards=[],
                 progress=public_progress(save, user.get_id()))
 
@@ -379,9 +452,15 @@ def save_settings(settings):
     s = dict(save["settings"])
     if settings.get("intensity") in W.INTENSITY:
         s["intensity"] = settings["intensity"]
-    for k in ("seated", "nofail", "passthrough"):
+    for k in ("seated", "low", "listen", "nofail", "passthrough"):
         if k in settings:
             s[k] = bool(settings[k])
+    if s["seated"]:
+        s["low"] = False
+    if settings.get("lead") in ("L", "R"):
+        s["lead"] = settings["lead"]
+    if "pace" in settings and isinstance(settings["pace"], (int, float)):
+        s["pace"] = int(max(-4, min(4, settings["pace"])))
     for k in ("music", "sfx"):
         if k in settings:
             try:
@@ -407,6 +486,35 @@ def save_settings(settings):
     save["settings"] = s
     _store(user, save)
     return C.ok(settings=s)
+
+
+@anvil.server.callable(require_user=True)
+def save_combo(name, steps):
+    """Your own combination, taught by Big Bun like his (part of the one-time unlock)."""
+    user = C.require_user()
+    if not Lifetime.unlocked(user):
+        return dict(C.fail(Lifetime.LOCKED_MESSAGE), lifetime="Your own combinations")
+    steps = D.clean_steps(steps)
+    if steps is None:
+        return C.fail("A combination is 2 to 6 moves.")
+    save = _load(user)
+    own = list(save.get("combos") or [])
+    if len(own) >= D.MAX_OWN:
+        return C.fail("You have %d combinations of your own. Delete one first." % len(own))
+    n = 1 + max([int(c["key"][4:]) for c in own] + [0])
+    own.append({"key": "own-%d" % n, "name": C.text(name, 40) or "My combination %d" % n, "steps": steps, "own": True})
+    save["combos"] = own
+    _store(user, save)
+    return C.ok(key="own-%d" % n, progress=public_progress(save, user.get_id()))
+
+
+@anvil.server.callable(require_user=True)
+def delete_combo(key):
+    user = C.require_user()
+    save = _load(user)
+    save["combos"] = [c for c in save.get("combos") or [] if c.get("key") != key]
+    _store(user, save)
+    return C.ok(progress=public_progress(save, user.get_id()))
 
 
 @anvil.server.callable(require_user=True)
@@ -487,12 +595,12 @@ def workout_stats():
         "days": [dict(day=k, **v) for k, v in sorted(days.items())],
         "muscles": shares, "moves": total_moves, "streak": streak, "tip": tip,
         "recent": [{"territory": r["territory"], "stars": r["stars"], "score": r["score"], "accuracy": r["accuracy"],
-                    "seconds": r["seconds"], "kcal": r["kcal"], "when": C.iso(r["created"]), "intensity": r["intensity"]} for r in rows[:12]],
+                    "seconds": r["seconds"], "kcal": r["kcal"], "when": C.iso(r["created"]), "intensity": r["intensity"], "mode": r["mode"]} for r in rows[:12]],
     }
 
 
 # ------------------------------------------------------------------------------------------- workout runs
-RUN_MINUTES = (10, 20, 30)
+RUN_MINUTES = (5, 10, 12, 20, 30)   # the picker shows 5, 12, 20 and 30; 10 stays for a run started before
 REST_SECONDS = 25     # "Breathe" between battles
 SWEAT_SECONDS = 45    # every ~10 minutes: lift the headset, wipe the face pad
 SWEAT_EVERY = 570
@@ -543,7 +651,8 @@ def _run_pool(save, user_id, rows, day):
 def plan_steps(save, user_id, rows, minutes, day):
     """The run: battles chained with breathers until about `minutes` (pure, no table access)."""
     pool = _run_pool(save, user_id, rows, day)
-    target = minutes * 60
+    warm, cool = D.SESSION[minutes]
+    target = minutes * 60 - warm - cool
     steps: list = []
     total, last_break, i = 0, 0, 0
     while len(steps) < 40:
@@ -554,8 +663,12 @@ def plan_steps(save, user_id, rows, minutes, day):
         secs = battle_seconds(tid)
         sweat = bool(steps) and total - last_break >= SWEAT_EVERY
         gap = (SWEAT_SECONDS if sweat else REST_SECONDS) if steps else 0
-        if steps and total + gap + secs / 2.0 > target:
-            break
+        if steps and total + gap + secs / 2.0 > target:   # too long for what is left: a shorter one that fits, or the end
+            fit = [p for p in pool if p[0] != steps[-1]["tid"] and total + gap + battle_seconds(p[0]) * 0.75 <= target]
+            if not fit:
+                break
+            tid, why = min(fit, key=lambda p: abs(target - total - gap - battle_seconds(p[0])))
+            secs = battle_seconds(tid)
         if sweat:
             steps[-1]["sweat"] = True
             last_break = total
@@ -568,19 +681,21 @@ def plan_steps(save, user_id, rows, minutes, day):
             name, emoji, land = L["territories"][n - 1][0], L["emoji"], L["name"]
         steps.append({"tid": tid, "name": name, "emoji": emoji, "land": land, "why": why, "seconds": secs,
                       "boss": tid.endswith("-5"), "sweat": False})
-    return {"steps": steps, "seconds": total, "breaks": sum(1 for s in steps if s["sweat"])}
+    if steps:
+        steps[-1]["sweat"] = False   # nothing follows the last battle but the cool-down
+    return {"steps": steps, "seconds": total + warm + cool, "breaks": sum(1 for s in steps if s["sweat"]), "warm": warm, "cool": cool}
 
 
 @anvil.server.callable(require_user=True)
 def plan_run(minutes):
-    """Workout run: pick 10, 20 or 30 minutes; battles from your journey chained with breathers and sweat breaks."""
+    """A session: a warm-up, battles from your journey with breathers and sweat breaks, and a cool-down."""
     user = C.require_user()
     try:
         minutes = int(minutes)
     except (TypeError, ValueError):
         minutes = 0
     if minutes not in RUN_MINUTES:
-        return C.fail("Pick 10, 20 or 30 minutes.")
+        return C.fail("Pick 5, 12, 20 or 30 minutes.")
     save = _load(user)
     cutoff = C.now() - dt.timedelta(days=30)
     rows = [r for r in app_tables.battles.search(user=user) if r["created"] and r["created"] >= cutoff]
@@ -613,7 +728,7 @@ def run_summary(since_iso):
         stars=sum(int(r["stars"] or 0) for r in rows), muscles=shares,
         follow=sum(1 for r in rows if r["intensity"] == "follow"),
         list=[{"territory": r["territory"], "stars": r["stars"], "seconds": r["seconds"], "kcal": r["kcal"],
-               "accuracy": r["accuracy"], "intensity": r["intensity"], "when": C.iso(r["created"])} for r in rows])
+               "accuracy": r["accuracy"], "intensity": r["intensity"], "mode": r["mode"], "when": C.iso(r["created"])} for r in rows])
 
 
 @anvil.server.callable
@@ -624,6 +739,8 @@ def realm_stats():
     kcal = 0.0
     for r in app_tables.saves.search():
         d = r["data"] or {}
+        if r["is_demo"] or not (d.get("totals") or {}).get("battles"):   # only real players who fought: example heroes don't count
+            continue
         heroes += 1
         punches += int((d.get("totals") or {}).get("punches") or 0)
         kcal += float((d.get("totals") or {}).get("kcal") or 0)

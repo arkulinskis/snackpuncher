@@ -1,212 +1,106 @@
 <anvil-form layout="Snackpuncher.Layouts.Shell">
   <anvil-block slot="content">
    <div class="lp-page">
-    <section class="lp-hero lp-title">
-      <span class="cloud c1"></span><span class="cloud c2"></span>
-      <div class="ui-wrap">
-        <h1>Punch the fast food. <em>Save the realm.</em></h1>
-        <p class="lp-lead">A VR punching quest. The Greasy Horde has overrun Nourra: put on your headset, raise your fists and fight burgers, fries and milkshakes across ten lands. You free villagers, collect treasures and get a full-body workout along the way.</p>
-        <div class="lp-cta" anvil:name="guest_cta">
-          <a class="ui-btn primary lg" href="#auth/signup">Start your journey, free <i class="ic ic-arrow"></i></a>
-          <a class="ui-btn ghost lg" href="#play/training">🥊 Try the Training Yard</a>
-        </div>
-        <div class="lp-cta" anvil:name="member_cta">
-          <a class="ui-btn primary lg" href="#journey">Continue your journey <i class="ic ic-arrow"></i></a>
-          <a class="ui-btn ghost lg" href="#play/training">🥊 Training Yard</a>
-        </div>
-        <p class="lp-proof">Meta Quest and other WebXR headsets · passthrough · no headset? Box with your webcam</p>
-        <p class="lp-note" anvil:name="guest_note">The Training Yard needs no account. Sign up when you want your progress saved.</p>
-        <anvil-component type="Snackpuncher.Components.HeadsetHandoff" name="handoff"></anvil-component>
-      </div>
-      <div class="lp-art lp-scene" aria-hidden="true">
-      <svg viewBox="0 0 1200 340" preserveAspectRatio="xMidYMax slice">
-      <path class="hill1" d="M0 250 Q160 170 340 230 T720 215 T1200 200 V340 H0 Z"/>
-      <path class="hill2" d="M0 290 Q220 240 420 285 T860 270 T1200 262 V340 H0 Z"/>
-      <path d="M560 340 Q610 300 640 270 L680 270 Q690 305 740 340 Z" fill="#e7d5a5" opacity=".9"/>
-      <g transform="translate(60 150)">
-      <path d="M0 50 L36 0 L72 50 Z" fill="#2f6d4a"/>
-      <rect x="31" y="50" width="10" height="18" fill="#7a5230"/>
-      </g>
-      <g transform="translate(1090 128)">
-      <path d="M0 56 L32 0 L64 56 Z" fill="#3f7f5a"/>
-      <rect x="27" y="56" width="10" height="16" fill="#7a5230"/>
-      </g>
-      <g transform="translate(330 -28)">
-      <g class="wob">
-      <ellipse cx="360" cy="320" rx="92" ry="12" fill="rgba(0,0,0,.12)"/>
-      <path d="M272 290 Q272 310 290 312 H430 Q448 310 448 290 Z" fill="#d79b52" stroke="#2b1d12" stroke-width="4"/>
-      <rect x="266" y="262" width="188" height="30" rx="14" fill="#6b3a1f" stroke="#2b1d12" stroke-width="4"/>
-      <path d="M268 262 L300 278 L330 258 L362 280 L394 258 L424 278 L452 260 L452 256 L268 256 Z" fill="#ffc93c" stroke="#2b1d12" stroke-width="3"/>
-      <path d="M262 252 Q270 236 290 248 Q310 232 330 248 Q350 234 370 248 Q390 232 410 248 Q430 234 450 248 Q462 240 458 256 H262 Z" fill="#6fbf4a" stroke="#2b1d12" stroke-width="3"/>
-      <path d="M266 248 Q266 150 360 148 Q454 150 454 248 Z" fill="#e0a458" stroke="#2b1d12" stroke-width="4"/>
-      <g fill="#fff6dc">
-      <ellipse cx="320" cy="176" rx="6" ry="3"/>
-      <ellipse cx="370" cy="166" rx="6" ry="3"/>
-      <ellipse cx="412" cy="186" rx="6" ry="3"/>
-      <ellipse cx="340" cy="210" rx="6" ry="3"/>
-      </g>
-      <circle cx="334" cy="212" r="20" fill="#fff" stroke="#2b1d12" stroke-width="3"/>
-      <circle cx="388" cy="212" r="20" fill="#fff" stroke="#2b1d12" stroke-width="3"/>
-      <circle cx="330" cy="216" r="9" fill="#1b130c"/>
-      <circle cx="392" cy="218" r="9" fill="#1b130c"/>
-      <path d="M312 186 L350 196" stroke="#2b1d12" stroke-width="7" stroke-linecap="round"/>
-      <path d="M410 186 L372 196" stroke="#2b1d12" stroke-width="7" stroke-linecap="round"/>
-      <path d="M344 238 Q362 228 378 238" stroke="#2b1d12" stroke-width="4" fill="none" stroke-linecap="round"/>
-      </g>
-      <g class="pow">
-      <path d="M300 200 L312 222 L338 214 L322 236 L344 252 L316 254 L314 280 L298 260 L276 274 L284 250 L260 240 L286 232 L276 210 Z" fill="#ffd36a" stroke="#d23a2a" stroke-width="4"/>
-      </g>
-      <g class="fist">
-      <rect x="-60" y="214" width="240" height="44" rx="10" fill="#d23a2a" stroke="#2b1d12" stroke-width="4"/>
-      <rect x="160" y="196" width="104" height="82" rx="26" fill="#fffaf0" stroke="#2b1d12" stroke-width="4"/>
-      <path d="M238 200 V222 M238 236 V254 M238 268 V276" stroke="#2b1d12" stroke-width="3" stroke-linecap="round"/>
-      <rect x="168" y="236" width="56" height="24" rx="12" fill="#f3e2c2" stroke="#2b1d12" stroke-width="4"/>
-      <path d="M60 214 V258 M100 214 V258" stroke="#ffd36a" stroke-width="6"/>
-      </g>
-      </g>
-      <g transform="translate(905 196)">
-      <g class="foe">
-      <ellipse cx="34" cy="86" rx="34" ry="6" fill="rgba(0,0,0,.12)"/>
-      <g stroke="#2b1d12" stroke-width="3">
-      <rect x="10" y="0" width="9" height="40" fill="#ffd36a"/>
-      <rect x="22" y="-8" width="9" height="46" fill="#ffd36a"/>
-      <rect x="34" y="-4" width="9" height="44" fill="#ffd36a"/>
-      <rect x="46" y="2" width="9" height="38" fill="#ffd36a"/>
-      </g>
-      <path d="M2 30 H66 L58 84 H10 Z" fill="#d23a2a" stroke="#2b1d12" stroke-width="3.5"/>
-      <circle cx="24" cy="52" r="7" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="44" cy="52" r="7" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="25" cy="54" r="3" fill="#1b130c"/>
-      <circle cx="43" cy="54" r="3" fill="#1b130c"/>
-      <path d="M16 42 L30 46 M52 42 L38 46" stroke="#2b1d12" stroke-width="3.5" stroke-linecap="round"/>
-      </g>
-      </g>
-      <g transform="translate(1010 176)">
-      <g class="foe b">
-      <ellipse cx="32" cy="106" rx="30" ry="6" fill="rgba(0,0,0,.12)"/>
-      <path d="M40 -10 L48 -34" stroke="#d23a2a" stroke-width="5" stroke-linecap="round"/>
-      <path d="M2 14 Q32 -8 62 14 Z" fill="#fff6dc" stroke="#2b1d12" stroke-width="3"/>
-      <circle cx="32" cy="-2" r="6" fill="#d23a2a" stroke="#2b1d12" stroke-width="2"/>
-      <path d="M0 14 H64 L54 104 H10 Z" fill="#f2a7c0" stroke="#2b1d12" stroke-width="3.5"/>
-      <circle cx="22" cy="46" r="7" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="42" cy="46" r="7" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="23" cy="48" r="3" fill="#1b130c"/>
-      <circle cx="41" cy="48" r="3" fill="#1b130c"/>
-      <path d="M24 66 Q32 60 40 66" stroke="#2b1d12" stroke-width="3" fill="none"/>
-      </g>
-      </g>
-      <g transform="translate(150 222)">
-      <ellipse cx="34" cy="58" rx="30" ry="6" fill="rgba(0,0,0,.12)"/>
-      <rect x="10" y="0" width="48" height="60" rx="24" fill="#6f9a3a" stroke="#2b1d12" stroke-width="3"/>
-      <g fill="#8fbf55">
-      <circle cx="22" cy="18" r="3"/>
-      <circle cx="44" cy="34" r="3"/>
-      <circle cx="24" cy="46" r="3"/>
-      </g>
-      <circle cx="26" cy="22" r="8" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="44" cy="22" r="8" fill="#fff" stroke="#2b1d12" stroke-width="2"/>
-      <circle cx="28" cy="24" r="3.5" fill="#1b130c"/>
-      <circle cx="46" cy="24" r="3.5" fill="#1b130c"/>
-      <path d="M28 40 Q35 36 42 40" stroke="#2b1d12" stroke-width="2.5" fill="none"/>
-      </g>
-      <g transform="translate(236 236)">
-      <ellipse cx="30" cy="54" rx="24" ry="5" fill="rgba(0,0,0,.12)"/>
-      <rect x="22" y="26" width="16" height="28" rx="5" fill="#9cc27a" stroke="#2b1d12" stroke-width="3"/>
-      <g fill="#3f8f3a" stroke="#2b1d12" stroke-width="3">
-      <circle cx="18" cy="20" r="13"/>
-      <circle cx="42" cy="20" r="13"/>
-      <circle cx="30" cy="8" r="14"/>
-      </g>
-      <circle cx="25" cy="20" r="5" fill="#fff" stroke="#2b1d12" stroke-width="1.5"/>
-      <circle cx="36" cy="20" r="5" fill="#fff" stroke="#2b1d12" stroke-width="1.5"/>
-      <circle cx="26" cy="21" r="2" fill="#1b130c"/>
-      <circle cx="37" cy="21" r="2" fill="#1b130c"/>
-      <path d="M44 40 L66 14" stroke="#8f9aa6" stroke-width="4" stroke-linecap="round"/>
-      <path d="M42 36 L50 44" stroke="#c48d26" stroke-width="4" stroke-linecap="round"/>
-      </g>
-      </svg>
-      </div>
-      <div class="lp-hud">
-        <div class="ui-wrap">
-          <div class="lp-realm">
-            <div><anvil-component type="Label" name="n_heroes" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>Heroes</span></div>
-            <div><anvil-component type="Label" name="n_punches" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>Snacks punched</span></div>
-            <div><anvil-component type="Label" name="n_rescued" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>Villagers freed</span></div>
-            <div><anvil-component type="Label" name="n_kcal" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>Kcal burned</span></div>
+    <section class="sn-hero" data-hero>
+      <div class="sn-hero-stage" anvil:dom-node="stage"><img class="nd-still" src="_/theme/sn-hero.webp" alt="A burger with worried eyes on a tree stump in a meadow, fries flying past" fetchpriority="high"></div>
+      <div class="sn-hero-in">
+        <div class="sn-hero-tx">
+          <h1>Punch the fast food. <em>Save the realm.</em></h1>
+          <p class="lp-lead">A boxing workout dressed as a quest. Burgers, fries and milkshakes march at you to the beat, across ten lands. Play in a Quest headset, with your webcam, or right here on the screen.</p>
+          <div class="lp-cta" anvil:name="guest_cta">
+            <a class="ui-btn primary lg" href="#auth/signup">Start your journey, free</a>
+            <a class="sn-quiet" href="#play/training">Try the Training Yard, no account</a>
           </div>
+          <div class="lp-cta" anvil:name="member_cta">
+            <a class="ui-btn primary lg" href="#journey">Continue your journey</a>
+            <a class="sn-quiet" href="#play/training">Training Yard</a>
+          </div>
+          <p class="lp-note" anvil:name="guest_note">All ten lands and the Daily are free, with no ads.</p>
+          <anvil-component type="Snackpuncher.Components.HeadsetHandoff" name="handoff"></anvil-component>
+        </div>
+      </div>
+      <div class="sn-hero-ctl">
+        <button type="button" class="ui-btn" data-hero-punch="L">Left punch</button>
+        <button type="button" class="ui-btn" data-hero-punch="R">Right punch</button>
+        <span data-hero-n>Click him. He can take it.</span>
+      </div>
+    </section>
+
+    <section class="nd-flow" id="how">
+      <div class="ui-wrap">
+        <h2>Three ways to throw the same punch</h2>
+        <div class="nd-rows sn-ways">
+          <div><h3>In your headset</h3><p>Open this page in Meta Quest Browser and press Enter VR. Or see the snacks in your own room with passthrough. Controllers or bare hands.</p></div>
+          <div><h3>With your webcam</h3><p>Stand two metres back and really box. Your arms appear over the game as lines; the picture stays on your device.</p></div>
+          <div><h3>On the screen</h3><p>Click, tap and drag, or shadowbox along with the callouts. A phone in your fist can feel the punches too.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="lp-section" id="how">
+    <section class="nd-flow nd-tint">
+      <div class="ui-wrap nd-split">
+        <div>
+          <h2>Learn a real combination</h2>
+          <p class="sn-lead">Big Bun shows you a jab. You give it back. He adds a cross, then a hook, until the whole combination runs by itself, and knocks him flat.</p>
+          <p class="sn-lead">Each week there's also one technique to look at slowly, from the front and the side. This week: <a href="#move"><anvil-component type="Label" name="weekly_name" prop:role='["inline"]'></anvil-component></a>.</p>
+          <div class="sn-cta"><a class="ui-btn" href="#play/combo">Box with Big Bun, no account</a><a class="sn-quiet" href="#combos">See all combinations</a></div>
+        </div>
+        <div class="sn-fig sn-fig-bun" anvil:dom-node="bun"><img class="nd-still sn-fig-still" src="_/theme/sn-bun.webp" alt="Big Bun, a burger with boxing gloves and a champion's belt" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section class="nd-flow">
       <div class="ui-wrap">
-        <div class="lp-head"><h2>How it works</h2><p>Think rhythm boxing meets a fantasy quest. The snacks arrive on the beat, and the story carries you through ten lands.</p></div>
-        <div class="lp-steps">
-          <div class="ui-card lp-step"><span class="ui-seal green" aria-hidden="true">🥽</span><h3>Open it in your headset</h3><p class="muted">Go to this page in Meta Quest Browser (or any WebXR browser) and press Enter VR. Nothing to install.</p></div>
-          <div class="ui-card lp-step"><span class="ui-seal " aria-hidden="true">🥊</span><h3>Punch, duck, lean, block</h3><p class="muted">Snacks march at you to the beat. Green ring: left fist. Red: right. Arrows show hooks, uppercuts and hammer fists.</p></div>
-          <div class="ui-card lp-step"><span class="ui-seal gold" aria-hidden="true">🏰</span><h3>Free the realm</h3><p class="muted">Clear territories, rescue villagers, fill your satchel and upgrade your gauntlets. Your progress is saved to your account.</p></div>
+        <h2>It fits your day, and your body</h2>
+        <div class="nd-rows sn-ways">
+          <div><h3>5, 12 or 20 minutes</h3><p>With a warm-up first and a cool-down after. Or just one battle, about two minutes.</p></div>
+          <div><h3>Standing, low impact or seated</h3><p>Low impact takes out squats and lunges. Seated keeps everything within arm's reach. Every battle and boss can be won both ways, for the same rewards.</p></div>
+          <div><h3>As hard as you like today</h3><p>Gentle, Steady or Beast. Between battles the pace can follow how it went, and it tells you what it changed and why.</p></div>
+          <div><h3>Next to a friend</h3><p>Send a link to your battle. Your friend boxes beside your see-through ghost, move for move. No picture, no voice, and you can delete it.</p></div>
+        </div>
+        <div class="sn-realm" anvil:name="realm_box">
+          <div><anvil-component type="Label" name="n_heroes" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>players</span></div>
+          <div><anvil-component type="Label" name="n_punches" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>snacks punched</span></div>
+          <div><anvil-component type="Label" name="n_rescued" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>villagers freed</span></div>
+          <div><anvil-component type="Label" name="n_kcal" prop:text="–" prop:role='["realm-num"]'></anvil-component><span>kcal, estimated</span></div>
         </div>
       </div>
     </section>
 
-    <section class="lp-section">
+    <section class="nd-flow nd-tint">
       <div class="ui-wrap">
-        <div class="lp-head"><h2>Ten lands to free</h2><p>Each land has its own music, its own snacks, its own boss, and a move it leans on.</p></div>
-        <div class="lp-lands">
+        <h2>Ten lands to free</h2>
+        <p class="sn-lead">50 territories, 10 bosses, 41 villagers and 100 treasures. Each land has its own music, its own snacks and a move it leans on.</p>
+        <div class="lp-lands sn-lands">
           <anvil-component type="RepeatingPanel" name="lands_panel" prop:item_template="Snackpuncher.Items.LandCard" prop:role='["contents"]'></anvil-component>
         </div>
+        <p class="sn-lead sn-cast">You travel with Pickles, who escaped from a burger and is always right about which way to duck, and Sir Broccolot, four inches tall and convinced he is the hero of this story.</p>
       </div>
     </section>
 
-    <section class="lp-section">
+    <section class="nd-flow">
       <div class="ui-wrap">
-        <div class="lp-head"><h2>Every move works something different</h2><p>Battles rotate between these, so your shoulders rest while your legs work, and the other way round.</p></div>
-        <div class="lp-moves">
+        <h2>Every move works something different</h2>
+        <p class="sn-lead">Battles rotate between them, so your shoulders rest while your legs work, and the other way round.</p>
+        <div class="lp-moves sn-moves">
           <anvil-component type="RepeatingPanel" name="moves_panel" prop:item_template="Snackpuncher.Items.MoveCard" prop:role='["contents"]'></anvil-component>
         </div>
       </div>
     </section>
 
-    <section class="lp-section">
+    <section class="nd-flow nd-tint">
       <div class="ui-wrap">
-        <div class="lp-head"><h2>Your travelling companions</h2></div>
-        <div class="lp-cast">
-          <div class="ui-card"><span class="sp-portrait" aria-hidden="true">🥒</span><div><h3>Pickles</h3><p class="muted">Escaped from a burger. Has seen things. Sarcastic, cowardly and somehow always right about which way to duck.</p></div></div>
-          <div class="ui-card"><span class="sp-portrait" aria-hidden="true">🥦</span><div><h3>Sir Broccolot</h3><p class="muted">Knight of the Crisp Order. Four inches tall. Absolutely convinced he is the hero of this story.</p></div></div>
-        </div>
-        <p class="muted lp-cast-note">Together you'll find the broken Ladle of Plenty, free the smith who can mend it, gather what she needs, and wake it with a song.</p>
-      </div>
-    </section>
-
-    <section class="lp-section">
-      <div class="ui-wrap">
-        <div class="lp-head"><h2>What's inside</h2></div>
-        <div class="lp-feats">
-          <div class="lp-feature"><span class="em" aria-hidden="true">🗺️</span><h3>A long journey</h3><p>10 lands, 50 territories and 10 bosses, from the meadows of Meadowmere to the Deep-Fried King&#x27;s Drive-Thru Citadel.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">🏘️</span><h3>41 villagers to rescue</h3><p>Punch open their cages in a finishing flurry. They move into Hearthstead, your growing village.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">🎒</span><h3>100 treasures</h3><p>10 collections: seeds, herbs, fruits, spices, recipe scrolls, runes, banners, critters, legendary utensils and bard&#x27;s verses.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">⚒️</span><h3>Upgrades</h3><p>Pickles&#x27; market and Granny Marrow&#x27;s forge: gauntlets, hearty stew, a pot-lid guard, combo charms and Spice Rage.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">💪</span><h3>Balanced on purpose</h3><p>Every move works different muscles. The battle patterns rotate between them so no one motion gets overworked.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">📈</span><h3>A workout ledger</h3><p>Minutes, estimated calories, streaks, and a muscle-balance chart that tells you which land to visit next.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">🏠</span><h3>Passthrough</h3><p>On headsets that support it, fight in your own living room with the snacks right in front of you.</p></div>
-          <div class="lp-feature"><span class="em" aria-hidden="true">🪑</span><h3>Play your way</h3><p>Gentle, Steady or Beast intensity, a seated mode with no ducks or lunges, and a no-fail option.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="lp-section">
-      <div class="ui-wrap">
-        <div class="lp-head"><h2>Questions</h2></div>
+        <h2>Questions</h2>
         <div class="lp-faq">
           <details><summary>Which headsets does it work on?</summary><p>Meta Quest 2, 3, 3S and Pro in Meta Quest Browser, plus most headsets with a WebXR browser. Without a headset you can still play on a computer, tablet or phone with mouse, touch or keyboard.</p></details>
-          <details><summary>Do I need to install anything?</summary><p>No. It runs in the headset&#x27;s web browser. Open the page, press Enter VR, and start punching.</p></details>
+          <details><summary>Do I need to install anything?</summary><p>No. It runs in the headset&#x27;s web browser. Open the page, press Enter VR, and start punching. The first time it runs you through a short room and shoulder check.</p></details>
           <details><summary>How does passthrough work?</summary><p>If your headset can show your room (like Quest 3), you&#x27;ll see a &quot;VR with passthrough&quot; button. The snacks, rings and cages appear in your real room instead of a fantasy land.</p></details>
-          <details><summary>Is it a real workout?</summary><p>It&#x27;s real movement: jabs, hooks, uppercuts, hammer fists, lunges, squats, leans and blocks, at 96 to 140 beats per minute. Calorie numbers are rough estimates. If you have a health condition, check with a doctor first, warm up, and take breaks.</p></details>
-          <details><summary>How long is a workout?</summary><p>A battle lasts one to three minutes. For a proper session, start a workout run: pick 10, 20 or 30 minutes and the battles chain back to back, with short breathers and a sweat break about every ten minutes. New to it? Start with 10.</p></details>
+          <details><summary>Is it a real workout?</summary><p>It&#x27;s real movement: jabs, hooks, uppercuts, hammer fists, lunges, squats, leans and blocks, at 96 to 140 beats per minute. Calorie numbers are rough estimates. If you have a health condition, check with a doctor first, and stop if something hurts.</p></details>
+          <details><summary>How long is a workout?</summary><p>A battle lasts one to three minutes. For a session, pick 5, 12 or 20 minutes: a warm-up, battles back to back with short breathers, and a cool-down. New to it? Start with 5.</p></details>
           <details><summary>Can I work out without a headset?</summary><p>Yes. Choose &quot;Follow along&quot; before a battle: the snacks punch themselves to the music, big callouts tell you what to throw (&quot;LEFT JAB&quot;, &quot;DUCK&quot;), and you shadowbox in front of a TV or laptop. It counts towards your workout log, though treasures still need a real fight.</p></details>
-          <details><summary>Can I play sitting down?</summary><p>Yes. Seated mode removes ducks and lunges and keeps everything within arm&#x27;s reach.</p></details>
+          <details><summary>Can I play sitting down?</summary><p>Yes. Seated mode takes out ducks and lunges and keeps everything within arm&#x27;s reach; low impact stays on your feet without squats or lunges. All battles, bosses and the Daily can be won both ways, with the same rewards.</p></details>
           <details><summary>Is my progress saved?</summary><p>Yes, once you have a free account. The Training Yard works without one, so you can try it first.</p></details>
-          <details><summary>Is it free?</summary><p>Yes. There are no ads and nothing to buy. Sprouts, treasures and upgrades are earned only by playing.</p></details>
+          <details><summary>Is it free?</summary><p>The whole journey, all ten lands, the Daily, camera mode and every way to play are free, without ads. Treasures and upgrades are earned only by playing. The one thing you can buy is optional: a single payment for Big Bun&#x27;s full combination book, your own combinations and more ghost links.</p></details>
         </div>
       </div>
     </section>
@@ -214,7 +108,7 @@
     <section class="lp-section">
       <div class="ui-wrap">
         <div class="lp-band">
-          <div><h2>The Horde won't punch itself.</h2><p>Free account, nothing to install. Try the Training Yard first if you like.</p></div>
+          <div><h2>The Horde won't punch itself.</h2><p>Free account, nothing to install.</p></div>
           <a class="ui-btn primary lg" href="#auth/signup" anvil:name="band_guest">Start your journey, free</a>
           <a class="ui-btn primary lg" href="#journey" anvil:name="band_member">Continue your journey</a>
         </div>

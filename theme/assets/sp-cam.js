@@ -228,6 +228,12 @@
         var p = pt(d[0]); x.fillStyle = d[1]; x.beginPath(); x.arc(p[0], p[1], Math.max(4, W / 34), 0, 6.2832); x.fill();
       });
     };
+    /* For a clip (sn-clip.js): the camera picture itself, and where your head is in the mirrored picture (0..1; r in picture heights), or head null. */
+    tr.picture = function () {
+      if (!video || video.readyState < 2) return null;
+      var n = lm && tr.seen && ok(NOSE) ? P(NOSE) : null;
+      return { video: video, w: video.videoWidth || 640, h: video.videoHeight || 480, head: n && swEma ? { x: n.x / aspect, y: n.y - swEma * 0.08, r: swEma * 0.66 } : null };
+    };
     /* overlay(canvas, alpha): the full-screen layer over the game (2026-12-18, the user's ask). Your camera picture is
        only a faint ghost (alpha 0 = none) and your arms are drawn as lines with a ball for each fist, no torso, so you
        see your fists among the snacks. The picture covers the screen like the game does, cropping at most a quarter of

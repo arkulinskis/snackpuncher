@@ -19,7 +19,10 @@ PAGES = {
     "village": ("user", "Hearthstead"),
     "satchel": ("user", "Satchel"),
     "workout": ("user", "Workout"),
-    "play": (None, "Battle"),  # the Training Yard is open to everyone; a territory needs an account (show())
+    "play": (None, "Battle"),  # open to everyone: training, weekly, Big Bun, a friend's ghost; a territory needs an account (_open_play)
+    "move": (None, "Move of the week"),
+    "combos": (None, "Big Bun's combinations"),
+    "quest": (None, "Snackpuncher on Quest"),  # the start page of the installed Quest app
     "remote": (None, "Phone sensor"),  # the phone as a punch sensor: open to anyone with the TV's pairing code
     "profile": ("user", "Your profile"),
     "admin": ("admin", "Admin"),
@@ -54,6 +57,15 @@ def _form(name):
     if name == "play":
         from .Pages.Play import Play
         return Play
+    if name == "move":
+        from .Pages.Move import Move
+        return Move
+    if name == "combos":
+        from .Pages.Combos import Combos
+        return Combos
+    if name == "quest":
+        from .Pages.Quest import Quest
+        return Quest
     if name == "remote":
         from .Pages.Remote import Remote
         return Remote
@@ -79,13 +91,18 @@ def home_page():
     return HOME if state.me() else "landing"
 
 
+def _open_play(args):
+    """Battles anyone may fight without an account (nothing is stored for guests)."""
+    return not args or args[0] in ("training", "weekly", "combo") or (len(args) > 2 and args[1] == "ghost")
+
+
 def show():
     """Open the page for the current address."""
     name, args = parse(window.location.hash)
     if name not in PAGES:
         name, args = home_page(), []
     who = PAGES[name][0]
-    if name == "play" and args and args[0] != "training":
+    if name == "play" and not _open_play(args):
         who = "user"  # territories save progress: sign in first, then come back here
     if who == "guest" and state.me():
         name, args = HOME, []
@@ -97,7 +114,7 @@ def show():
         name, args = HOME, []
     title = PAGES[name][1]
     if name == "play":
-        title = "Training Yard" if not args or args[0] == "training" else "Daily Gauntlet" if args[0] == "daily" else "Battle"
+        title = "Training Yard" if not args or args[0] == "training" else "Daily Gauntlet" if args[0] == "daily" else "Big Bun" if args[0] == "combo" else "Move of the week" if args[0] == "weekly" else "Battle"
     window.document.title = title + " · " + APP_NAME
     window.UI_READY = False
     sp.sync_me()  # the JavaScript engines read UI.me

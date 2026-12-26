@@ -1,0 +1,30 @@
+<anvil-form layout="Snackpuncher.Layouts.Shell">
+  <anvil-block slot="content">
+    <div class="ui-wrap sn-move">
+      <div class="nd-split">
+        <div class="sn-move-tx">
+          <anvil-component type="Label" name="title" prop:role='["page-title"]'></anvil-component>
+          <anvil-component type="Label" name="week" prop:role='["fine-print"]'></anvil-component>
+          <ol class="sn-cues" anvil:dom-node="cues"></ol>
+          <p class="sn-side"><b>Usual mistake</b> <anvil-component type="Label" name="mistake"></anvil-component></p>
+          <p class="sn-side"><b>In a chair</b> <anvil-component type="Label" name="seated"></anvil-component></p>
+          <div class="sn-cta">
+            <a class="ui-btn primary lg" href="#play/weekly">Use it in a fight</a>
+            <a class="sn-quiet" href="#combos">Learn a combination with Big Bun</a>
+          </div>
+          <p class="fine-print">Slow first, light first. Stop if something hurts. General exercise information, not medical advice.</p>
+        </div>
+        <div class="sn-figwrap">
+          <div class="sn-fig" anvil:dom-node="stage"><img class="nd-still sn-fig-still" src="_/theme/sn-move.webp" alt=""></div>
+          <div class="sn-figbar">
+            <button type="button" class="ui-btn ghost sm" anvil:dom-node="play">Pause</button>
+            <input type="range" min="0" max="1000" value="0" aria-label="Move through the technique" anvil:dom-node="scrub">
+            <div class="ui-seg" role="group" aria-label="Speed"><button type="button" class="on" aria-pressed="true" data-k="slow" anvil:dom-node="slow">Slow</button><button type="button" aria-pressed="false" data-k="real" anvil:dom-node="real">Real speed</button></div>
+            <div class="ui-seg" role="group" aria-label="View"><button type="button" class="on" aria-pressed="true" data-k="front" anvil:dom-node="front">Front</button><button type="button" aria-pressed="false" data-k="side" anvil:dom-node="side">Side</button></div>
+          </div>
+          <p class="fine-print sn-mirror">It works like a mirror: the green glove is your left hand.</p>
+        </div>
+      </div>
+    </div>
+  </anvil-block>
+</anvil-form>
