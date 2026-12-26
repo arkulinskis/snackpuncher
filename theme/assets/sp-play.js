@@ -242,6 +242,7 @@
         var c = document.createElement('canvas'); c.width = 512; c.height = 160;
         var x = c.getContext('2d');
         x.font = '900 92px Cinzel, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        var tw = x.measureText(text).width; if (tw > 484) x.font = '900 ' + Math.floor(92 * 484 / tw) + 'px Cinzel, Georgia, serif';   // long words stay whole
         x.lineWidth = 14; x.strokeStyle = '#2b1d12'; x.strokeText(text, 256, 84);
         x.fillStyle = color || '#ffd36a'; x.fillText(text, 256, 84);
         labelTex[k] = new T.CanvasTexture(c); labelTex[k].colorSpace = T.SRGBColorSpace;

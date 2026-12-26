@@ -487,10 +487,10 @@ native_deps:
     <script src="_/theme/sp-cam.js?v=323744898d"></script>
     <script src="_/theme/sp-phone.js?v=2f1f8a3450"></script>
     <script src="_/theme/sn-figure.js?v=7a835ef9be"></script>
-    <script src="_/theme/sn-ghost.js?v=2cc9d1f87a"></script>
+    <script src="_/theme/sn-ghost.js?v=342137b518"></script>
     <script src="_/theme/sn-clip.js?v=43d4924caf"></script>
     <script defer src="_/theme/sn-nd.js?v=7b7ef6ba37"></script>
-    <script src="_/theme/sp-play.js?v=5366e53089"></script>
+    <script src="_/theme/sp-play.js?v=619a9fcfe0"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'

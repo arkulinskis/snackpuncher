@@ -33,7 +33,7 @@
 
   SP.GhostShow = function (T, kit, scene, rec, cal, side) {
     var raw = atob(rec.track || ''), n = Math.floor(raw.length / 9), g = new T.Group(), i = 0, score = 0, flash = 0;
-    var mat = new T.MeshBasicMaterial({ color: '#3f86c9', transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+    var mat = new T.MeshBasicMaterial({ color: '#7fb6e8', transparent: true, opacity: 0.5, depthWrite: false, fog: false });
     function part(geo, s) { var m = new T.Mesh(geo, mat); if (s) m.scale.set(s[0], s[1], s[2]); m.renderOrder = 3; g.add(m); return m; }
     var head = part(kit.G.sph(0.12, 14, 10), [0.9, 1.15, 1]), body = part(kit.G.cap(0.15, 0.32), [1.15, 1, 0.7]), L = part(kit.G.sph(0.085, 12, 9)), R = part(kit.G.sph(0.085, 12, 9)), aL = part(kit.G.cyl(0.035, 0.045, 1, 8)), aR = part(kit.G.cyl(0.035, 0.045, 1, 8));
     var UP = new T.Vector3(0, 1, 0), S = new T.Vector3(), D = new T.Vector3();

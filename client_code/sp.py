@@ -185,7 +185,7 @@ def _bridge(payload_json):
     p = json.loads(payload_json) if payload_json else {}
     try:
         call = anvil.server.call_s if p.get("quiet") else anvil.server.call
-        result = call(p["fn"], *(p.get("args") or []))
+        result = _fetch() if p["fn"] == "get_game" else call(p["fn"], *(p.get("args") or []))
         if p["fn"] in ("finish_battle", "save_settings", "mark_scene"):
             _cache["game"] = None  # the battle changed your save: pages load it again
         return json.dumps({"result": result})

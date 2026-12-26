@@ -62,7 +62,7 @@ def unlocked(was_free=False):
 
 def in_store():
     """Inside the packaged Quest app nothing is offered for money (docs/QUEST_STORE.md); an account that has the extra keeps it."""
-    return bool(window.getDigitalGoodsService)
+    return bool(getattr(window, "getDigitalGoodsService", None))
 
 
 def gate_on():
