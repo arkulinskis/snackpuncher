@@ -96,13 +96,7 @@
       renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'high' ? 2 : 1.5));
       renderer.outputColorSpace = T.SRGBColorSpace;
-      // ACES film curve, then a little of the colour it washes out back (the storybook palette stays bright)
-      if (!SP.toneReady) {
-        T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
-          'vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color ); float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); return clamp( mix( vec3( l ), c, 1.22 ), 0.0, 1.0 ); }');
-        SP.toneReady = true;
-      }
-      renderer.toneMapping = T.CustomToneMapping;
+      SP.tone(T, renderer);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = tier === 'high' ? T.PCFSoftShadowMap : T.PCFShadowMap;
       renderer.xr.enabled = true;
@@ -1000,7 +994,7 @@
       var stars = r.stars || 0, acc = Math.round((r.acc != null ? r.acc : (B.hits + 0.5 * B.weak) / Math.max(1, B.total)) * 100);
       var next = SP.next(tid), canNext = !run && next && SP.unlocked(next) && (fol || r.cleared || info.training);
       var sh = SP.muscleShares(st.moves), mus = content.muscles.map(function (m) { return [m[1], sh[m[0]] || 0]; }).sort(function (a, b) { return b[1] - a[1]; });
-      var tip = (Date.now() - sessionStart) > 20 * 60000 ? 'You\'ve played over 20 minutes. Pickles insists: water break! 💧' : TIPS[Math.floor(Math.random() * TIPS.length)];
+      var tip = (Date.now() - sessionStart) > 20 * 60000 ? 'You\'ve played over 20 minutes. Pickles insists: water break! 💧' : TIPS[Math.floor(Math.random() * (TIPS.length - (B && B.mode && B.mode !== 'stand' ? 1 : 0)))];   // the last tip is about squats
       var moveCount = Object.keys(st.moves).reduce(function (a, k) { return a + st.moves[k]; }, 0) + (st.flurry || 0);
       var kcalTxt = r.kcal != null ? Math.round(r.kcal) : '–';
       var nums = fol
@@ -1814,7 +1808,7 @@
         '. A see-through boxer repeats every move beside you.' + (bm !== g.rec.mode ? ' You play ' + esc(content.body[bm].name.toLowerCase()) + ', so some of your snacks differ.' : '') + '</span></div>';
     }
     function ghostDiff() {
-      var el = $('[data-gdiff]'), d = B.score - gshow.score(), tx = (d >= 0 ? '+' : '−') + Math.abs(d).toLocaleString() + (d >= 0 ? ' ahead' : ' behind');
+      var el = $('[data-gdiff]'), d = B.score - gshow.score(), tx = !d ? 'level' : (d >= 0 ? '+' : '−') + Math.abs(d).toLocaleString() + (d >= 0 ? ' ahead' : ' behind');
       if (el.textContent !== tx) { el.textContent = tx; el.classList.toggle('back', d < 0); }
     }
     function shareForm(msg) {
@@ -1978,17 +1972,18 @@
       B = null; state = 'menu'; vrClear(); vrTip(null); vrHere(); menuMusic();
       var st = SP.settings(), p = SP.prog(), bm = SP.bodyMode(st), cur = p && p.current ? SP.terr(p.current) : null, bodies = ['stand', 'low', 'seated'], ints = ['gentle', 'steady', 'beast'];
       vrAdd(vrCanvasPlane(1.1, 0.56, drawCard({ title: 'Snackpuncher', body: [cur ? 'Next on your journey: ' + cur.t.name : 'Start in the Training Yard, free for everyone.',
-        content.body[bm].name + ' · ' + content.intensity[st.intensity].name], foot: 'Punch an orb · trigger or pinch brings this back to you' })), cal.x, cal.h + 0.16, cal.z - 1.35);
+        content.body[bm].name + ' · ' + content.intensity[st.intensity].name], foot: 'Punch an orb · trigger or pinch brings this back to you' })), cal.x, cal.h + 0.28, cal.z - 1.35);
       vr.redo = vrHub;
-      function at(i, n, row) { return [cal.x + (i - (n - 1) / 2) * 0.3, cal.h - 0.24 - row * 0.32, cal.z - 0.55]; }
+      function ring(list, row, color) {   // on an arc around you, an arm's length away, each one turned to your face: labels never overlap
+        list.forEach(function (o, i) { var a = (i - (list.length - 1) / 2) * (row ? 0.74 : 0.64), r = row ? 0.52 : 0.6; vrOrb(o[0], cal.x + Math.sin(a) * r, cal.h - 0.2 - row * 0.34, cal.z - Math.cos(a) * r, o[1], o[2] || color).rotation.y = -a; });
+      }
       var top = [[cur ? 'JOURNEY' : 'TRAINING', function () { goTerritory(cur ? p.current : 'training'); }, '#f2c14e']];
       if (p && p.daily) top.push(['DAILY', function () { goTerritory('daily'); }]);
       top.push(['5 MIN', function () { chooseRun(5); }], ['BIG BUN', function () { goTerritory('combo:one-two-hook'); }]);
       var low = [[content.body[bm].name.toUpperCase(), function () { var n = bodies[(bodies.indexOf(bm) + 1) % 3]; saveSettings({ seated: n === 'seated', low: n === 'low' }); vrHub(); }],
         [content.intensity[st.intensity].name.toUpperCase(), function () { saveSettings({ intensity: ints[(ints.indexOf(st.intensity) + 1) % 3], pace: 0 }); vrHub(); }],
         ['EXIT VR', function () { if (session) session.end(); }]];
-      top.forEach(function (o, i) { var q = at(i, top.length, 0); vrOrb(o[0], q[0], q[1], q[2], o[1], o[2] || '#6aa84f'); });
-      low.forEach(function (o, i) { var q = at(i, low.length, 1); vrOrb(o[0], q[0], q[1], q[2], o[1], '#c9b8a0'); });
+      ring(top, 0, '#6aa84f'); ring(low, 1, '#c9b8a0');
     }
 
     /* ---------------------------------------------------------------- the loop */

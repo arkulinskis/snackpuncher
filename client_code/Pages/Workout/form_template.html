@@ -47,6 +47,14 @@
             <anvil-component type="RepeatingPanel" name="recent_panel" prop:item_template="Snackpuncher.Items.BattleRow" prop:role='["contents"]'></anvil-component>
             <div class="ui-empty wk-empty" anvil:name="no_recent">No battles yet. Start with the Training Yard.</div>
           </div>
+          <div anvil:name="ghost_box" class="sn-ghosts">
+            <h3>Your ghost links</h3>
+            <anvil-component type="Label" name="ghost_note" prop:role='["fine-print"]'></anvil-component>
+            <div class="nd-rows" anvil:dom-node="ghosts"></div>
+          </div>
+          <h3 class="sn-over">Start over</h3>
+          <p class="muted small">Begin a brand-new journey from Meadowmere. Your workout log and settings stay; your progress, treasures and sprouts start again.</p>
+          <anvil-component type="Button" name="reset_button" prop:text="Start a new journey…" prop:role='["btn", "btn-sm", "btn-danger"]'></anvil-component>
         </section>
         <section class="sn-open">
           <h3>Battle settings</h3>
@@ -74,7 +82,7 @@
               <span class="small muted">The next battle gets a little quicker or slower depending on how this one went, and tells you why. Never during a battle, never the Daily.</span>
             </div>
             <div class="wk-check">
-              <input type="checkbox" id="wk-lite" anvil:dom-node="lite"><label for="wk-lite">Lighter graphics on this device</label>
+              <label class="sn-tick"><input type="checkbox" id="wk-lite" anvil:dom-node="lite"> Lighter graphics on this device</label>
               <span class="small muted">For a phone or computer that struggles. The headset always uses the light version.</span>
             </div>
             <div class="wk-check">
@@ -88,14 +96,6 @@
             <label class="wk-range"><span>💥 Effects</span><input type="range" min="0" max="1" step="0.05" anvil:dom-node="sfx"><anvil-component type="Label" name="sfx_val"></anvil-component></label>
             <anvil-component type="Button" name="save_button" prop:text="Save settings" prop:role='["btn", "btn-primary"]'></anvil-component>
           </div>
-          <div anvil:name="ghost_box" class="sn-ghosts">
-            <h3>Your ghost links</h3>
-            <anvil-component type="Label" name="ghost_note" prop:role='["fine-print"]'></anvil-component>
-            <div class="nd-rows" anvil:dom-node="ghosts"></div>
-          </div>
-          <h3>Start over</h3>
-          <p class="muted small">Begin a brand-new journey from Meadowmere. Your workout log and settings stay; your progress, treasures and sprouts start again.</p>
-          <anvil-component type="Button" name="reset_button" prop:text="Start a new journey…" prop:role='["btn", "btn-sm", "btn-danger"]'></anvil-component>
         </section>
       </div>
     </div>

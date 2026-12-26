@@ -65,7 +65,7 @@
       return S.clone().addScaledVector(d, la * c).addScaledVector(p, la * Math.sqrt(1 - c * c));
     }
     /* ---- one pose. L, R = fists from the middle of the chest line (metres at trainer size), turn, lean, crouch, lift, elbow 0 down..1 out */
-    var REST = { L: [-0.11, 0.1, 0.27], R: [0.11, 0.08, 0.23], turn: 0, lean: 0, crouch: 0, kneeL: 0, kneeR: 0, shy: 0, shz: 0, eL: 0, eR: 0, dz: 0 };
+    var REST = { L: bun ? [-0.3, -0.1, 0.3] : [-0.15, 0.02, 0.26], R: bun ? [0.3, -0.12, 0.27] : [0.15, 0, 0.23], turn: 0, lean: 0, crouch: 0, kneeL: 0, kneeR: 0, shy: 0, shz: 0, eL: 0, eR: 0, dz: 0 };
     function pose(o) {
       var p = {}; for (var k in REST) p[k] = o && o[k] != null ? o[k] : REST[k];
       var crouch = seated ? 0 : p.crouch, drop = seated ? (bun ? 0.1 : 0.38) : crouch;

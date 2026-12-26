@@ -325,6 +325,16 @@
     return threeP;
   };
 
+  /* The game's film look: ACES, then a little of the colour it washes out back (the storybook palette stays bright). */
+  SP.tone = function (T, renderer) {
+    if (!SP.toneReady) {
+      T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
+        'vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color ); float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); return clamp( mix( vec3( l ), c, 1.22 ), 0.0, 1.0 ); }');
+      SP.toneReady = true;
+    }
+    renderer.toneMapping = T.CustomToneMapping;
+  };
+
   /* ------------------------------------------------------------------ canvas textures (signs, cards, labels) */
   SP.fontsReady = function () {
     try { return Promise.race([Promise.all([document.fonts.load('700 40px Cinzel'), document.fonts.load('700 30px "Alegreya Sans"')]), new Promise(function (r) { setTimeout(r, 1500); })]); }

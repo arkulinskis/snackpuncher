@@ -40,8 +40,8 @@
     }
     // apps land on different pages after sign-in (#home, #notebook, #books ...): any page but #auth counts
     await until(() => location.hash && location.hash.indexOf('#auth') !== 0 && window.UI_READY, 'signed in as admin', 40000);
-    window.UI_READY = false; location.hash = '#admin/overview';
-    const btn = await until(() => $$('button').find((b) => /Lifetime sales/.test(b.textContent) && b.offsetParent), 'the Lifetime sales button on #admin', 40000);
+    window.UI_READY = false; location.hash = '#admin/sales';   // in this app the button has a tab of its own
+    const btn = await until(() => $$('button').find((b) => /Lifetime sales|Open the sales list/.test(b.textContent) && b.offsetParent && !b.closest(".ui-tabs, [role=tablist]")), 'the Lifetime sales button on #admin', 40000);
     ok(true, 'admin has the Lifetime sales button');
     btn.click();
     await until(() => $('.lifetime-sales') && /Gate off/.test($('.lifetime-sales').textContent), 'Lifetime sales dialog', 30000);

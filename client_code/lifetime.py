@@ -60,6 +60,11 @@ def unlocked(was_free=False):
     return bool(s.get("unlocked") or (was_free and s.get("early")))
 
 
+def in_store():
+    """Inside the packaged Quest app nothing is offered for money (docs/QUEST_STORE.md); an account that has the extra keeps it."""
+    return bool(window.getDigitalGoodsService)
+
+
 def gate_on():
     return bool(status().get("gate"))
 
@@ -70,6 +75,9 @@ def badge():
 
 def offer(feature=None):
     from anvil import alert
+    if in_store():
+        alert("%s comes with accounts that have lifetime access. Everything else in the game is open to you." % (feature or "This"), role="app-dialog")
+        return
     from .Dialogs.LifetimeOffer import LifetimeOffer
     alert(LifetimeOffer(feature=feature), buttons=[], role="app-dialog")
 

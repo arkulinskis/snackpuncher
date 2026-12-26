@@ -37,6 +37,10 @@ around them with an offset instead of whole files.
   mark_scene) clear the Python cache.
 - `#play/<territory>` needs an account (router.show treats it as a user page); `#play/training` is open to guests.
 - The map of Nourra (`Components/LandMap`) is an SVG drawing built in Python (one markup string), not a list.
+- **New Dawn (2026-12-26)**: `sn-nd.js` = the 3D first screen, figure and map stages (always through `SP.three()`); `sn-figure.js` =
+  jointed figures (glove always in line with the forearm); `sn-ghost.js`, `sn-clip.js`; `server_code/drills.py` = weekly moves,
+  combinations, warm-up texts, body modes. `SP.tone` is the one film look for the game and the stages. `sn.css` loads after `app.css`.
+- Tests: `UI.store.set('sp_check', SP.today())` skips the room check; `SP_GAME.vrPreview('hub'|'check'|'pause'|'story')` shows headset cards.
 - Old `.eyebrow` labels are gone (the battle panels show the land as `.pl-land` under the heading).
 - Test robot: `window.SP_TEST = {autoplay: true, speed: 10}` then click `[data-flat]` (tools/ui/smoke.js does it).
 - ArkMusic copy is now `theme/assets/ark-music.js`: point APP_MAKER/tools/music_sync.py at it after the merge.

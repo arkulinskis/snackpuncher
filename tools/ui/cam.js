@@ -39,7 +39,12 @@
     await until(() => window.UI_READY && $('[data-cam]'), 'the battle menu with the camera button', 60000);
     log.push('ok   menu shows "Box with your camera"');
     log.push('ok   graphics tier: ' + window.SP_GAME.gfx());
+    UI.store.set('sp_check', '2020-01-01');
     $('[data-cam]').click();
+    await until(() => $('[data-check-go]'), 'the room and shoulder check');
+    $('[data-sore="shoulders"]').click(); await until(() => /go easier on your shoulders/.test($('[data-check-panel]').textContent), 'the sore choice'); $('[data-sore=""]').click();
+    $('[data-check-go]').click();
+    log.push('ok   room and shoulder check opens and closes');
     await until(() => $('[data-camcal]') && window.SP_GAME.cam() && window.SP_GAME.cam().ready, 'the get-in-position panel');
     log.push('ok   get-in-position panel open, fake camera ready');
     // camera tuning: sensitivity + delay, kept in this browser

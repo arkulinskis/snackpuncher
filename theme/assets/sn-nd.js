@@ -20,18 +20,18 @@
       try { if (!audio) { audio = new SP.Audio(); } audio.init(); audio.volumes(0, 0.7); audio.hit(power, false); } catch (e) {}
     }
     h = staged(el, {
-      fov: 40, camera: [0, 1.55, 3.6], look: [0, 1.2, -1],
+      fov: 40, camera: [0, 1.6, 3.9], look: [0, 1.0, -1],
       build: function (ctx) {
         var T = ctx.THREE, R = ctx.renderer, S = ctx.scene, cam = ctx.camera, kit = SP.Kit(T), cv = R.domElement, calm = ctx.still;
-        R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = !ctx.small; R.shadowMap.type = T.PCFShadowMap;
+        SP.tone(T, R); R.shadowMap.enabled = !ctx.small; R.shadowMap.type = T.PCFShadowMap;
         var world = SP.World(T, kit, SP.land('meadow'), { renderer: R, tier: 'med' });
         world.group.children.forEach(function (m) { if (m.renderOrder === 2 || (m.geometry && m.geometry.type === 'RingGeometry')) m.visible = false; });   // no mist and no ring: the scene stays clear
-        S.add(world.group); S.environment = world.env; S.fog = new T.FogExp2('#cfe3c4', 0.012);
+        S.add(world.group); S.environment = world.env; var face = new T.DirectionalLight('#fff4e0', 2.2); face.position.set(1.5, 2.6, 5); S.add(face); R.toneMappingExposure = world.look.exp; S.fog = new T.FogExp2(SP.land('meadow').fog, 0.008);
         // the burger, on a stump
         var stump = new T.Group(); S.add(stump);
-        kit.add(stump, kit.G.cyl(0.62, 0.74, 0.72, 11), '#7a5230', [0, 0.36, -0.7]); kit.add(stump, kit.G.cyl(0.6, 0.6, 0.03, 11), '#d9b98a', [0, 0.73, -0.7]);
-        var big = kit.food('burger', true); big.scale.setScalar(4.1); S.add(big);
-        var HOME = new T.Vector3(0, 1.22, -0.7), off = new T.Vector3(), vel = new T.Vector3(), sq = 0, sqv = 0, spin = 0, spinV = 0;
+        kit.add(stump, kit.G.cyl(0.42, 0.54, 0.72, 11), '#7a5230', [0, 0.36, -0.7]); kit.add(stump, kit.G.cyl(0.41, 0.41, 0.03, 11), '#d9b98a', [0, 0.73, -0.7]);
+        var big = kit.food('burger', true); big.scale.setScalar(3); S.add(big);
+        var BIG = 3, HOME = new T.Vector3(0, 1.1, -0.7), off = new T.Vector3(), vel = new T.Vector3(), sq = 0, sqv = 0, spin = 0, spinV = 0;
         // the others fly past in arcs, each at its own time
         var kinds = ['fries', 'donut', 'nugget', 'fries', 'shake', 'onionring'], fly = kinds.slice(0, ctx.small ? 4 : 6).map(function (k, i) {
           var f = kit.food(k); f.scale.setScalar(1.75); S.add(f); f.userData.i = i;
@@ -101,7 +101,7 @@
           vel.addScaledVector(off, -34 * dt).multiplyScalar(Math.exp(-3.2 * dt)); off.addScaledVector(vel, dt); off.y = Math.max(-0.12, off.y);
           sqv += (-sq * 190 - sqv * 9) * dt; sq = Math.max(-0.4, Math.min(0.4, sq + sqv * dt)); spinV += (-Math.sin(spin) * 26 - spinV * 2.4) * dt; spin += spinV * dt;
           big.position.copy(HOME).add(off); big.position.y += Math.sin(t * 2) * 0.03;
-          big.scale.set(4.1 * (1 - sq * 0.5), 4.1 * (1 + sq), 4.1 * (1 - sq * 0.5)); big.rotation.y = spin + Math.sin(t * 0.7) * 0.18; if (!calm) big.rotation.z = -off.x * 0.35; big.rotation.x = off.z * 0.35;
+          big.scale.set(BIG * (1 - sq * 0.5), BIG * (1 + sq), BIG * (1 - sq * 0.5)); big.rotation.y = spin + Math.sin(t * 0.7) * 0.18; if (!calm) big.rotation.z = -off.x * 0.35; big.rotation.x = off.z * 0.35;
           (big.userData.pupils || []).forEach(function (q, i) { q.position.x = q.userData.base.x + Math.sin(t * 1.3 + i) * 0.006; });
           fly.forEach(function (o) {
             var f = o.obj;
@@ -123,7 +123,7 @@
         }
         frame(0, 0.016);
         return { frame: frame,
-          resize: function (w, hh) { cam.fov = w / hh < 0.9 ? 50 : 40; cam.updateProjectionMatrix(); },
+          resize: function (w, hh) { cam.fov = w / hh < 0.9 ? 50 : 40; if (w > 860) cam.setViewOffset(w, hh, -w * 0.2, 0, w, hh); else cam.clearViewOffset(); cam.updateProjectionMatrix(); },
           dispose: function () { window.removeEventListener('pointerup', up); world.dispose(); if (audio) audio.close(); } };
       }
     });
@@ -164,14 +164,14 @@
     function calm() { return !window.ND || ND.calm(); }
     function turn() { if (fig) fig.group.rotation.y = st.yaw; }
     h = staged(el, {
-      fov: 30, camera: bun ? [0, 1.5, 5.4] : [0, 1.35, 4.5], look: bun ? [0, 1.12, 0] : [0, 1.0, 0],
+      fov: 30, camera: bun ? [0, 1.5, 5.6] : [0, 1.35, 4.7], look: bun ? [0, 0.98, 0] : [0, 0.94, 0],
       build: function (ctx) {
         var T = ctx.THREE, kit = SP.Kit(T), S = ctx.scene;
         ctx.renderer.shadowMap.enabled = true;
         S.add(new T.HemisphereLight('#fff6e2', '#8a7a5c', 1.7));
         var d = new T.DirectionalLight('#fff1d2', 2.4); d.position.set(2.5, 5, 4); d.castShadow = true; d.shadow.mapSize.set(1024, 1024);
         d.shadow.camera.left = d.shadow.camera.bottom = -2.2; d.shadow.camera.right = d.shadow.camera.top = 2.2; S.add(d);
-        var floor = new T.Mesh(new T.CircleGeometry(bun ? 1.5 : 1.15, 48), new T.MeshStandardMaterial({ color: '#a9c48a', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
+        var floor = new T.Mesh(new T.CircleGeometry(bun ? 1.05 : 0.8, 64), new T.MeshStandardMaterial({ color: '#a9c48a', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
         fig = SP.Figure(T, kit, { kind: o.kind || 'brocco' }); fig.seat(st.seat); S.add(fig.group); turn();
         pose(ctx.still && st.steps.length ? st.steps[0].b + 0.5 : st.x);
         return { frame: function (t, dt) {
@@ -203,8 +203,8 @@
       build: function (ctx) {
         var T = ctx.THREE, kit = SP.Kit(T), G = kit.G, S = ctx.scene, cam = ctx.camera, rnd = SP.rng(77), bg = ctx.color('--c-bg', '#f6ecd6'), night = bg.r + bg.g + bg.b < 0.6;
         ctx.renderer.shadowMap.enabled = !ctx.small;
-        S.add(new T.HemisphereLight(night ? '#9fb4e0' : '#fff6e2', night ? '#2a2a3a' : '#8a7a5c', night ? 1.0 : 1.5));
-        var sun = new T.DirectionalLight(night ? '#cdd8ff' : '#fff0d0', night ? 1.4 : 2.5); sun.position.set(-7, 12, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+        S.add(new T.HemisphereLight(night ? '#c3d0ee' : '#fff6e2', night ? '#4a4a5a' : '#8a7a5c', night ? 1.7 : 1.5));
+        var sun = new T.DirectionalLight(night ? '#ffe2b8' : '#fff0d0', night ? 2.1 : 2.5); sun.position.set(-7, 12, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
         var sc = sun.shadow.camera; sc.left = -12; sc.right = 12; sc.top = 9; sc.bottom = -9; sc.far = 40; sun.shadow.normalBias = 0.04; S.add(sun);
         // the ground: every point takes the colour of the lands around it; the edge sinks into the sea
         var cols = data.map(function (L) { return new T.Color(L.ground); }), geo = new T.PlaneGeometry(21, 13, 84, 52); geo.rotateX(-Math.PI / 2);
@@ -223,8 +223,12 @@
           arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
         }
         geo.setAttribute('color', new T.BufferAttribute(arr, 3)); geo.computeVertexNormals();
-        var ground = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 })); ground.receiveShadow = true; S.add(ground);
-        var sea = new T.Mesh(new T.CircleGeometry(12.4, 64), new T.MeshStandardMaterial({ color: night ? '#22405a' : '#79b4bd', roughness: 0.35 })); sea.rotation.x = -Math.PI / 2; sea.scale.set(1, 0.68, 1); sea.position.y = -0.1; S.add(sea);
+        ctx.renderer.localClippingEnabled = true;   // nothing of the ground shows below the water, so the shore is one clean line
+        var ground = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, clippingPlanes: [new T.Plane(new T.Vector3(0, 1, 0), 0.1)] })); ground.receiveShadow = true; S.add(ground);
+        // the sea fades into the page, so there is no hard edge and no box
+        var sg = new T.CircleGeometry(1, 72, 0, 6.2832), fade = document.createElement('canvas').getContext('2d'); fade.canvas.width = fade.canvas.height = 128;
+        var gr = fade.createRadialGradient(64, 64, 34, 64, 64, 63); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#000'); fade.fillStyle = gr; fade.fillRect(0, 0, 128, 128);
+        var sea = new T.Mesh(sg, new T.MeshBasicMaterial({ color: night ? '#2c5a72' : '#8cc3c6', transparent: true, alphaMap: new T.CanvasTexture(fade.canvas), depthWrite: false })); sea.rotation.x = -Math.PI / 2; sea.scale.set(14.2, 8.2, 1); sea.position.y = -0.1; S.add(sea);
         // props and road stones: gathered first, then one instanced mesh per shape and colour
         var bag = {}, m = new T.Matrix4(), q = new T.Quaternion(), eu = new T.Euler(), O = { roughness: 0.8 };
         function put(g, color, x, y, z, s, ry, opt) { var k = g.uuid + color + (opt ? 'e' : ''); (bag[k] = bag[k] || { g: g, c: color, o: opt || O, l: [] }).l.push(m.compose(new T.Vector3(x, y, z), q.setFromEuler(eu.set(0, ry || 0, 0)), Array.isArray(s) ? new T.Vector3(s[0], s[1], s[2]) : new T.Vector3(s, s, s)).clone()); }
@@ -271,7 +275,7 @@
         progress(); labels();
         var still = el.querySelector('.nd-still'); if (still) still.inert = true;
         return { frame: function (t, dt) { clouds.forEach(function (g, i) { g.position.y = 1.0 + Math.sin(t * 0.8 + i) * 0.06; }); glove.position.set(AT[cur][0], 1.45 + Math.abs(Math.sin(t * 2.2)) * 0.22, AT[cur][1]); },
-          resize: function (w, hh) { var a = w / hh, d = a < 1.55 ? 1.55 / a : 1; cam.position.set(0, 13.2 * d, 14.6 * d); cam.lookAt(0, 0, 0.35); cam.updateProjectionMatrix(); live.place(); },
+          resize: function (w, hh) { var a = w / hh, d = a < 1.75 ? 1.95 / a : 1.12; cam.position.set(0, 13.2 * d, 14.6 * d); cam.lookAt(0, 0, 0.6); cam.updateProjectionMatrix(); live.place(); },
           dispose: function () { if (still) still.inert = false; over.remove(); live = null; } };
       }
     });

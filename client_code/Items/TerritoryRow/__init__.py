@@ -32,5 +32,5 @@ class TerritoryRow(TerritoryRowTemplate):
         self.fight.visible = bool(i["unlocked"])
         self.locked.visible = not i["unlocked"]
         state.set_attr(self.fight, "href", router.href("play", t["id"]))
-        self.fight.classes["primary"] = not st
+        self.fight.classes["primary"] = False   # the green button of the page is "Continue" at the top
         self.fight_text.text = "⚔ Fight" if not st else "↻ Go for ★★★" if st < 3 else "↻ Replay"

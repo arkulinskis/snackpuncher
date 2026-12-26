@@ -101,6 +101,23 @@ Deep-Fried King (the Drive-Thru Citadel).
 - **Feedback inbox**, **Users** (make admin, disable), **Demo data** (five demo heroes at different stages, which feed
   the realm counters; remove or reload).
 
+**New Dawn (2026-12-26), all in `theme/assets/sn-*.js`, `sp.js`, `sp-play.js`:**
+- **First screen**: a burger on a stump and flying snacks you can punch right away (click, drag, tap, arrow keys or the two
+  buttons). `SP.heroStage` in `sn-nd.js`; the journey map is `SP.mapStage`; the still pictures are `sn-hero/bun/move.webp`.
+- **Battle menu in three choices**: how long (this battle, 5, 12, 20 minutes), how you play (standing, low impact, seated),
+  how hard. One list of ways to play under it, first one green. Everything else is folded.
+- **Sessions** have a warm-up and a cool-down shown by a jointed figure (`sn-figure.js`, exercises in `server_code/drills.py`).
+- **Low impact** has no ducks and no lunges; **seated** also has nothing low or far. Same rewards; the log says which.
+- **Difficulty that listens** (`SP.listen`): after a battle the next one gets 5 or 10% quicker or slower, says why, one
+  tap undoes it. Never during a battle, never the Daily.
+- **Big Bun** (`#play/combo`, `#combos`): teaches a real combination one punch at a time. The first is free, the other six and
+  your own (up to 12) are lifetime access.
+- **Move of the week** (`#move`, `#play/weekly`): by date, no background job.
+- **A friend's ghost**: `server_code/Ghosts.py`, table `ghosts`; moves and timing only, 30 days, deletable on the Workout page.
+- **Clip of the battle** (`sn-clip.js`): recorded in the browser, never uploaded; arms only, a burger over your head, or your face.
+- **Room and shoulder check** once a day before headset, camera or follow-along battles; a sore spot makes that day easier on it.
+- **In the headset**: a menu to punch, pause when it comes off, controllers and hands can be swapped. Store steps: `docs/QUEST_STORE.md`.
+
 ## Setting it up in Anvil (once)
 
 1. In the Anvil editor: **Create app → Clone from GitHub**, and paste `https://github.com/arkulinskis/snackpuncher`.
