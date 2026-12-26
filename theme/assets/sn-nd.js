@@ -191,7 +191,7 @@
     var h, live = null, over = document.createElement('div'); over.className = 'sn-map-over';
     function label(L, i) {
       return '<button type="button" class="sn-mapbtn' + (L.open ? '' : ' locked') + (L.cur ? ' cur' : '') + (L.sel ? ' sel' : '') + '" data-land="' + UI.esc(L.key) + '" aria-pressed="' + !!L.sel + '" aria-label="' + UI.esc(L.label) + '">' +
-        '<b><span aria-hidden="true">' + L.emoji + '</span><i>' + UI.esc(L.name) + '</i></b>' + (L.open ? '<small>★ ' + L.stars + '/15</small>' : '<small>locked</small>') + '</button>';
+        '<b><span aria-hidden="true">' + L.emoji + '</span><i>' + UI.esc(L.name) + '</i></b>' + (L.open ? '<small>★ ' + L.stars + '/15</small>' : '') + '</button>';
     }
     function labels() {
       var had = document.activeElement && over.contains(document.activeElement) ? document.activeElement.getAttribute('data-land') : null;
@@ -270,7 +270,14 @@
         var v = new T.Vector3();
         live = { set: function () { progress(); h.redraw(); }, place: function () {
           var W = el.clientWidth, H = el.clientHeight; cam.updateMatrixWorld();
-          Array.prototype.forEach.call(over.children, function (b, i) { v.set(AT[i][0], 0, AT[i][1] + 0.72).project(cam); b.style.left = ((v.x + 1) / 2 * W).toFixed(1) + 'px'; b.style.top = ((1 - v.y) / 2 * H).toFixed(1) + 'px'; });
+          Array.prototype.forEach.call(over.children, function (b, i) { v.set(AT[i][0], 0, AT[i][1] + 0.72).project(cam); b._x = (v.x + 1) / 2 * W; b._y = (1 - v.y) / 2 * H; });
+          // room for every name: from the back to the front, a label that would touch another one moves down below it
+          var done = [], gap = W < 600 ? 3 : 8;
+          Array.prototype.slice.call(over.children).sort(function (a, b) { return a._y - b._y; }).forEach(function (b) {
+            var w = b.offsetWidth, h = b.offsetHeight, y = b._y, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, b._x));
+            for (var n = 0; n < 9; n++) { var hit = done.filter(function (o) { return Math.abs(o.x - x) < (o.w + w) / 2 + gap && y < o.y + o.h + gap && y + h + gap > o.y; })[0]; if (!hit) break; y = hit.y + hit.h + gap; }
+            y = Math.min(y, H - h - 2); done.push({ x: x, y: y, w: w, h: h }); b.style.left = x.toFixed(1) + 'px'; b.style.top = y.toFixed(1) + 'px';
+          });
         } };
         progress(); labels();
         var still = el.querySelector('.nd-still'); if (still) still.inert = true;

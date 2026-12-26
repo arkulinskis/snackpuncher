@@ -478,7 +478,7 @@ native_deps:
     </script>
     <link rel="stylesheet" href="_/theme/icons.css?v=8f508d76cd">
     <link rel="stylesheet" href="_/theme/app.css?v=4c070181c1">
-    <link rel="stylesheet" href="_/theme/sn.css?v=ce140778c9">
+    <link rel="stylesheet" href="_/theme/sn.css?v=dccf9b5c69">
     <script src="_/theme/app-kit.js?v=7393915faa"></script>
     <script src="_/theme/sp-kit.js?v=8596a3f96d"></script>
     <script src="_/theme/sp.js?v=2dc902b63f"></script>
@@ -489,7 +489,7 @@ native_deps:
     <script src="_/theme/sn-figure.js?v=7a835ef9be"></script>
     <script src="_/theme/sn-ghost.js?v=342137b518"></script>
     <script src="_/theme/sn-clip.js?v=43d4924caf"></script>
-    <script defer src="_/theme/sn-nd.js?v=7b7ef6ba37"></script>
+    <script defer src="_/theme/sn-nd.js?v=504e119f72"></script>
     <script src="_/theme/sp-play.js?v=619a9fcfe0"></script>
 package_name: Snackpuncher
 runtime_options:
