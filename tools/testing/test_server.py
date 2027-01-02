@@ -420,6 +420,41 @@ if "legal_server" in M:
     ok(call("legal_accept", st["version"], "signup"))
     assert ana["legal_source"] == "signup" and call("legal_state")["accepted_version"] == st["version"]
 
+# ---------------------------------------------------------------------------------- orders, Snackdex and belts (goals.py)
+R, GW = M["goals"], M["content"]
+seen = []
+for L in GW.LANDS:
+    for k in L["enemies"]:
+        assert k in R.SNACKS and k in R.PICS, k
+        seen.append(k)
+    assert set(R.BOSS[L["key"]]) == {"enter", "sig", "open", "hurt", "low", "down", "tell"}
+for tid in GW.territory_ids():
+    rows, walk = R.orders(tid), R.ladder(tid)
+    assert len(rows) == 3 and walk and len(set(walk)) == len(walk), tid
+    for o in rows:
+        assert o["k"] != "kinds" or o["what"] in walk, (tid, "an order for a snack that doesn't walk there")
+        assert o["k"] != "clean" or o["what"] in GW.LANDS[GW.split_tid(tid)[0]]["moves"], (tid, "an order for a move the land doesn't have")
+    assert R.new_kind(tid) is None or R.new_kind(tid) in walk
+assert sorted(R.FIRST) == sorted(set(seen)), "every snack is introduced somewhere"
+eve = person("eve-orders@example.com")
+as_user(eve)
+g = call("get_game")
+t1 = g["content"]["lands"][0]["territories"][0]
+assert t1["orders"][0]["k"] == "combo" and g["progress"]["belt"]["n"] == 0 and g["progress"]["dex"] == {}
+fought = {"total": 60, "hits": 55, "weak": 2, "max_combo": 30, "score": 9000, "seconds": 90, "moves": {"jab": 57}, "intensity": "steady",
+          "facts": {"gold": 1, "vigor": 90, "perfect": 999, "kinds": {"fries": 12, "nope": 5}, "clean": {"jab": 9999}}}
+r = ok(call("finish_battle", "meadow-1", fought))
+kinds = [w["kind"] for w in r["rewards"]]
+assert kinds.count("order") == 3 and "met" in kinds and "dex" in kinds, kinds
+assert r["progress"]["dex"] == {"fries": 12} and sorted(r["progress"]["terr"]["meadow-1"]["orders"]) == [0, 1, 2]
+money = r["progress"]["sprouts"]
+r = ok(call("finish_battle", "meadow-1", fought))
+assert "order" not in [w["kind"] for w in r["rewards"]] and r["progress"]["terr"]["meadow-1"]["orders"] == [0, 1, 2], "an order pays once"
+lost = ok(call("finish_battle", "meadow-2", dict(fought, hits=5, weak=0, failed=True)))
+assert not (lost["progress"]["terr"].get("meadow-2") or {}).get("orders"), "orders only count when the territory is won"
+for junk in (None, [], {"kinds": [1], "clean": None, "vigor": "x", "gold": 1e400}):
+    ok(call("finish_battle", "meadow-1", dict(fought, facts=junk)))
+
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
 PUBLIC = {"ghost_open", "log_client_error", "session_ping", "get_me", "submit_feedback", "get_game", "finish_battle", "realm_stats", "legal_state", "legal_accept", "phone_link_offer", "phone_link_answer", "lifetime_status", "lifetime_confirm"}

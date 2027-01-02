@@ -3,14 +3,20 @@
     <div class="ui-wrap">
       <div class="ui-page-head">
         <div>
-          <h1>Treasures of Nourra</h1>
-          <p class="muted">Your satchel: one treasure for freeing a territory, another for three stars. A full collection unlocks a glove trim.</p>
+          <h1>Your satchel</h1>
+          <p class="muted">Every snack you flatten is counted. Every territory hides a treasure for freeing it and another for three stars.</p>
         </div>
       </div>
       <div class="sc-head">
         <anvil-component type="Label" name="total" prop:role='["sc-total"]'></anvil-component>
         <div class="ui-meter gold" anvil:name="total_meter" role="img"><i anvil:name="total_bar"></i></div>
       </div>
+      <h2 class="ui-divider">Snackdex</h2>
+      <anvil-component type="Label" name="dex_text" prop:role='["jr-blurb"]'></anvil-component>
+      <div class="sd-grid">
+        <anvil-component type="RepeatingPanel" name="dex_panel" prop:item_template="Snackpuncher.Items.SnackCard" prop:role='["contents"]'></anvil-component>
+      </div>
+      <h2 class="ui-divider">Treasures</h2>
       <div anvil:name="keys_part">
         <h2 class="ui-divider">Quest items</h2>
         <div class="sc-keys"><anvil-component type="RepeatingPanel" name="keys_panel" prop:item_template="Snackpuncher.Items.Chip" prop:role='["contents"]'></anvil-component></div>

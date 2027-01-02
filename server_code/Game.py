@@ -16,6 +16,7 @@ from . import DemoData
 from . import Ghosts
 from . import Lifetime
 from . import drills as D
+from . import goals as R
 
 DEFAULT_SETTINGS = {"intensity": "steady", "seated": False, "nofail": False, "weight": None, "music": 0.7, "sfx": 0.9,
                     "skin": "classic", "passthrough": False,
@@ -206,6 +207,7 @@ def public_progress(save, user_id=""):
         "bounty": bounty, "bounty_claimed": save.get("bounty_day") == day,
         "stars_total": sum(stars_of(save, t) for t in W.territory_ids()),
         "daily": daily_public(save, day), "combos": save.get("combos") or [], "extras": save.get("extras") or [],
+        "dex": save.get("dex") or {}, "belt": R.belt(save),
     }
 
 
@@ -232,7 +234,7 @@ def clean_stats(stats):
     return {"follow": bool(s.get("follow")), "total": total, "hits": hits, "weak": weak, "misses": total - hits - weak, "max_combo": num("max_combo", 0, total),
             "score": num("score", 0, 10 ** 7), "seconds": num("seconds", 5, 1500), "flurry": num("flurry", 0, 400),
             "moves": moves, "failed": bool(s.get("failed")), "boss_down": bool(s.get("boss_down")), "intensity": intensity,
-            "mode": s.get("mode") if s.get("mode") in D.BODY else "stand"}
+            "mode": s.get("mode") if s.get("mode") in D.BODY else "stand", "facts": R.clean_facts(s.get("facts"), hits + weak)}
 
 
 def grade(st, is_boss):
@@ -279,6 +281,8 @@ def apply_result(save, tid, st, user_id="", day=None):
     # which way of playing the best stars and the best score belong to (older entries have neither: they stay as they were)
     entry["stars_mode"] = st.get("mode", "stand") if stars > int(prev.get("stars") or 0) else prev.get("stars_mode")
     entry["best_mode"] = st.get("mode", "stand") if st["score"] > int(prev.get("best") or 0) else prev.get("best_mode")
+    if prev.get("orders"):
+        entry["orders"] = prev["orders"]
     save["terr"] = dict(save["terr"], **{tid: entry})
 
     if cleared:
@@ -321,6 +325,10 @@ def apply_result(save, tid, st, user_id="", day=None):
             rewards.append({"kind": "victory"})
         if tid == "frost-5":
             rewards.append({"kind": "forge"})
+    filled = R.apply_orders(save, tid, st, cleared)   # chef's orders: 15 sprouts each, once
+    if filled:
+        save["sprouts"] = min(MAX_SPROUTS, save["sprouts"] + 15 * len(filled))
+        rewards.extend(filled)
     for c in W.CAT_KEYS:  # a finished category unlocks a glove skin
         if c not in save["skins"] and all(("%s-%s" % (L, c)) in save["items"] for L in W.LAND_KEYS):
             save["skins"] = save["skins"] + [c]
@@ -335,7 +343,8 @@ def get_game():
     """The whole world, plus your progress when signed in (None for guests)."""
     DemoData.ensure_loaded()
     user = C.me()
-    out = {"content": dict(W.public(), **D.public(Lifetime.unlocked(user))), "progress": None}
+    out = {"content": dict(W.public(), **D.public(Lifetime.unlocked(user)), **R.public()), "progress": None}
+    R.decorate(out["content"]["lands"])
     out["content"]["weekly"] = D.weekly(C.now().date().isoformat())
     if user is not None:
         out["progress"] = public_progress(_load(user), user.get_id())
@@ -375,14 +384,18 @@ def finish_battle(tid, stats):
     if tid == DAILY:
         if st["follow"]:
             return _finish_follow(user, save, tid, st)
+        was = R.belt(save)["n"]
         rewards, g = apply_daily(save, st, C.now().date().isoformat())
+        _collect(save, st, rewards, was)
         _store(user, save)
         _log(user, DAILY, st, g)
         return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
     if extra:
         if st["follow"]:
             return _finish_follow(user, save, tid, st)
+        was = R.belt(save)["n"]
         rewards, g = apply_extra(save, tid, st, C.now().date().isoformat())
+        _collect(save, st, rewards, was)
         _store(user, save)
         _log(user, tid, st, g)
         return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
@@ -397,10 +410,22 @@ def finish_battle(tid, stats):
         return C.fail("That territory is still held by the Horde. Clear the one before it first.")
     if st["follow"]:
         return _finish_follow(user, save, tid, st)
+    was = R.belt(save)["n"]
     rewards, g = apply_result(save, tid, st, user.get_id())
+    _collect(save, st, rewards, was)
     _store(user, save)
     _log(user, tid, st, g)
     return C.ok(rewards=rewards, progress=public_progress(save, user.get_id()), **g)
+
+
+def _collect(save, st, rewards, was):
+    """After any real battle: the Snackdex counts what you flattened, and a new belt is announced."""
+    found, pay = R.apply_dex(save, st)
+    save["sprouts"] = min(MAX_SPROUTS, save["sprouts"] + pay)
+    rewards.extend(found)
+    now = R.belt(save)
+    if now["n"] > was:
+        rewards.append({"kind": "belt", "name": now["name"]})
 
 
 def _log(user, tid, st, g):

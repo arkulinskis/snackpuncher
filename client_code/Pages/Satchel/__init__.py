@@ -5,7 +5,8 @@ from ... import router, sp, state
 
 
 class Satchel(SatchelTemplate):
-    """#satchel, #satchel/<category> (Operate): 10 collections x 10 treasures (one per land) + quest items.
+    """#satchel, #satchel/<category> (Operate): the Snackdex (28 snacks, medals at 10, 50 and 150), then
+    10 collections x 10 treasures (one per land) + quest items.
     Each territory gives one treasure on its first clear and one at three stars. Tap a treasure for its card
     (Dialogs/Treasure)."""
 
@@ -25,6 +26,7 @@ class Satchel(SatchelTemplate):
         self.total.text = "%d / 100" % n_all
         self.total_bar.style["width"] = "%d%%" % n_all
         state.set_attr(self.total_meter, "aria-label", "%d of 100 treasures found" % n_all)
+        self.dex_panel.items = self._dex(c, p.get("dex") or {})
         self.keys_part.visible = bool(p["keys"])
         self.keys_panel.items = [{"text": c["key_items"][k]["emoji"] + " " + c["key_items"][k]["name"],
                                   "title": c["key_items"][k]["blurb"]} for k in p["keys"]]
@@ -47,6 +49,23 @@ class Satchel(SatchelTemplate):
             sections.append({"emoji": x["emoji"], "name": x["name"], "blurb": x["blurb"], "count": count(x),
                              "skin": x["skin"], "items": items, "page": self})
         self.sections_panel.items = sections
+
+    def _dex(self, c, dex):
+        """The snacks in the order you can meet them. A medal at 10, 50 and 150 of a kind."""
+        tiers, medals, cards, met = c["tiers"], ("", "🥉 ", "🥈 ", "🥇 "), [], 0
+        for L in c["lands"]:
+            for k in L["enemies"]:
+                s, n = c["snacks"][k], int(dex.get(k) or 0)
+                tier = len([t for t in tiers if n >= t])
+                goal, base = tiers[min(tier, 2)], ([0] + tiers)[min(tier, 2)]
+                met += 1 if n else 0
+                card = {"name": medals[tier] + s["name"] if n else "???", "met": n > 0, "tier": tier, "pic": s["pic"],
+                        "count": ("%d flattened" % n if tier == 3 else "%d / %d" % (n, goal)) if n else L["name"].replace("The ", ""),
+                        "line": s["line"] if n else "", "part": 1 if tier == 3 else max(0, n - base) / (goal - base)}
+                if not any(x["pic"] == s["pic"] for x in cards):
+                    cards.append(card)
+        self.dex_text.text = "%d of %d met. A medal and extra sprouts at %d, %d and %d of a kind." % (met, len(cards), tiers[0], tiers[1], tiers[2])
+        return cards
 
     def _pick_cat(self, key, **event_args):
         self.cat = key

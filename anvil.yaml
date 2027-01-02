@@ -484,19 +484,24 @@ native_deps:
     </script>
     <link rel="stylesheet" href="_/theme/icons.css?v=8f508d76cd">
     <link rel="stylesheet" href="_/theme/app.css?v=4c070181c1">
+    <link rel="stylesheet" href="_/theme/sp-fight.css?v=3e0208292a">
     <link rel="stylesheet" href="_/theme/sn.css?v=00eb3a9573">
     <script src="_/theme/app-kit.js?v=7393915faa"></script>
     <script src="_/theme/sp-kit.js?v=8596a3f96d"></script>
-    <script src="_/theme/sp.js?v=2dc902b63f"></script>
+    <script src="_/theme/sp.js?v=f4d23765fc"></script>
+    <script src="_/theme/sp-models.js?v=b362974e50"></script>
+    <script src="_/theme/sp-boss.js?v=5c488b3b6b"></script>
+    <script src="_/theme/sp-vo.js?v=a465a72a81"></script>
+    <script src="_/theme/sp-fight.js?v=028772bd6b"></script>
     <script src="_/theme/ark-music.js?v=cf4e0878da"></script>
     <script src="_/theme/sp-fx.js?v=aa570c9a28"></script>
     <script src="_/theme/sp-cam.js?v=323744898d"></script>
     <script src="_/theme/sp-phone.js?v=2f1f8a3450"></script>
-    <script src="_/theme/sn-figure.js?v=7a835ef9be"></script>
+    <script src="_/theme/sn-figure.js?v=1d77cf227a"></script>
     <script src="_/theme/sn-ghost.js?v=342137b518"></script>
     <script src="_/theme/sn-clip.js?v=43d4924caf"></script>
     <script defer src="_/theme/sn-nd.js?v=504e119f72"></script>
-    <script src="_/theme/sp-play.js?v=619a9fcfe0"></script>
+    <script src="_/theme/sp-play.js?v=fbba4d92b0"></script>
 package_name: Snackpuncher
 runtime_options:
   client_version: '3'

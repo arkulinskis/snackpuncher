@@ -47,6 +47,12 @@ class Journey(JourneyTemplate):
         self.c_items.text = "🎒 %d / 100" % len(p["items"])
         self.c_people.text = "🏘️ %d / 41" % len(p["villagers"])
 
+        b = p.get("belt")
+        if b:
+            self.belt_text.text = "🥋 %s%s" % (b["name"], ". %d more for the %s: stars, chef's orders and Snackdex medals count" % (b["need"] - b["points"], b["next"].lower()) if b["next"] else ", the highest there is")
+            self.belt_bar.style["width"] = "%d%%" % (100 * (b["points"] - b["from"]) / max(1, b["need"] - b["from"]) if b["next"] else 100)
+            state.set_attr(self.belt_meter, "aria-label", "%d of %d points" % (b["points"], b["need"]))
+
         # the quest
         self.objective.text = p["objective"]
         b = BANTER[(datetime.date.today().day + p["stars_total"]) % len(BANTER)]
@@ -147,7 +153,7 @@ class Journey(JourneyTemplate):
         e = p["terr"].get(t["id"]) or {}
         return {"t": t, "land": L, "unlocked": t["id"] in p["unlocked"], "stars": sp.stars_of(p, t["id"]),
                 "current": p.get("current") == t["id"], "bounty": p.get("bounty") == t["id"] and not p.get("bounty_claimed"),
-                "villager": vil, "saved": bool(vil) and t["villager"] in p["villagers"], "loot": loot, "best": e.get("best") or 0}
+                "villager": vil, "saved": bool(vil) and t["villager"] in p["villagers"], "loot": loot, "best": e.get("best") or 0, "orders": e.get("orders") or []}
 
     def _picked(self, key, **event_args):
         self.sel = key

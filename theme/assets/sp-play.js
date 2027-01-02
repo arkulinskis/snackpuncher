@@ -6,6 +6,8 @@
    2026-12-26: ways to play with the body (standing, low impact, seated), a room and shoulder check, warm-up and cool-down with the figure
    (sn-figure.js), difficulty that listens (SP.listen), Big Bun's combination fight, a friend's ghost (sn-ghost.js), a clip of a battle
    (sn-clip.js), pause in the headset, and the headset menu of the Quest app (args ['quest']).
+   2027-01-02: the boss round. Rounds, bosses, motion, orders, crowd and colour live in sp-fight.js (SP.Fight), the models in
+   sp-models.js and sp-boss.js; this file keeps the judging, the input, the screens and the headset.
    Addresses: play/<territory>, play/daily, play/weekly, play/combo/<key>, play/<territory>/ghost/<token>. */
 (function () {
   'use strict';
@@ -45,11 +47,11 @@
     view.innerHTML = '<div class="pl" data-play><canvas data-cv></canvas><canvas class="pl-camlay" data-camlay hidden aria-hidden="true"></canvas><div class="pl-flash" data-flash></div>' +
       '<div class="pl-hud" data-hud hidden><div class="pl-hud-l"><button class="pl-icon" data-pause aria-label="Pause">❚❚</button>' +
       '<div class="pl-score"><b data-score>0</b><span data-combo></span><span class="sn-gdiff" data-gdiff hidden></span></div><div class="pl-speed" data-speed hidden aria-hidden="true"><b data-speed-n>0</b><span>km/h</span></div></div>' +
-      '<div class="pl-hud-c"><div class="pl-bar gold"><i data-prog></i></div><div class="pl-tname" data-tname></div></div>' +
+      '<div class="pl-hud-c"><div class="pl-bar gold"><i data-prog></i></div><div class="pl-tname" data-tname></div><div class="sf-rounds" data-rounds hidden></div><div class="sf-boss" data-bossbar hidden><b data-bossname></b><div class="pl-bar"><i data-bosshp></i></div></div></div>' +
       '<div class="pl-hud-r"><span>Vigor</span><div class="pl-bar red"><i data-vigor></i></div><div data-rage hidden><span>🌶️ Rage</span><div class="pl-bar gold"><i data-ragebar></i></div></div></div></div>' +
       '<div class="sn-rec" data-rec hidden><i aria-hidden="true"></i>Recording on this device <button type="button" data-rec-stop>Stop</button></div>' +
       '<div class="sn-guide" data-guide hidden></div>' +
-      '<div class="pl-callout" data-callout></div><div class="pl-cue" data-cue aria-live="polite"></div>' +
+      '<div class="sf-live" data-orders hidden></div><div class="sf-say" data-say role="status"></div><div class="pl-callout" data-callout></div><div class="pl-cue" data-cue aria-live="polite"></div>' +
       '<div class="pl-lost" data-lost role="status" hidden>📷 Can\'t see you. Step back into the picture.</div>' +
       '<div class="pl-pad" data-pad hidden><div><button data-key="left" aria-label="Lean left"><b>⟵</b>Lean</button><button data-key="duck" aria-label="Duck"><b>⤓</b>Duck</button></div>' +
       '<div><button data-key="rage" data-ragebtn hidden aria-label="Spice rage"><b>🌶️</b>Rage</button><button data-key="block" aria-label="Block"><b>🛡️</b>Block</button><button data-key="right" aria-label="Lean right"><b>⟶</b>Lean</button></div></div>' +
@@ -71,6 +73,7 @@
     var cd = null, cdT = null, cueT = null;   // the run's "Breathe" countdown; the follow-along callout timer
     var tier = quality(), post = null, mirror = null, impact = null, impactI = 0, perf = { n: 0, sum: 0, locked: !!(window.SP_TEST && window.SP_TEST.gfx) };
     var cam = null, camMode = false, keepCam = false, pipTick = 0;   // camera mode (sp-cam.js)
+    var fight = null;   // rounds, bosses, motion, orders and the land around it (sp-fight.js)
     var fig = null, guide = null, gshow = null, grec = null, lastRec = null, clip = null, checkGo = null, resumeT = null, padWas = false;
     var listeners = [];
     function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push([target, ev, fn, opt]); }
@@ -109,6 +112,9 @@
       tmpV = new T.Vector3(); tmpV2 = new T.Vector3(); headV = new T.Vector3();
       impact = new T.PointLight('#ffcf6a', 0, 3.5, 2); scene.add(impact);   // a warm flash where a punch lands
       if (tier === 'high') { try { post = SP.Post(T, renderer); } catch (e) { console.error('Post effects are off:', e); post = null; } }
+      fight = SP.Fight({ T: T, kit: kit, scene: scene, renderer: renderer, $: $, audio: audio, cal: function () { return cal; }, now: now, mode: function () { return mode; }, info: function () { return info; }, land: function () { return land; },
+        world: function () { return world; }, content: function () { return content; }, prog: function () { return SP.prog(); }, test: function () { return test; }, burst: burst, popup: popup, callout: callout, vrTip: vrTip, finisher: startFinisher,
+        won: function () { var q = SP.prog(); return !!(info.training || info.free || (q && q.terr[info.t.id] && q.terr[info.t.id].stars)); } });
       buildLand(info.land);
       // flat-screen gloves ride on the camera
       var sk = skinColor();
@@ -138,6 +144,7 @@
       renderer.toneMappingExposure = world.look.exp;
       if (tier === 'high') { try { mirror = SP.Mirror(T, renderer, world.path, world.refl, world.look.wet); } catch (e) { console.error('Path reflections are off:', e); } }
       if (post) post.setLook(world.look, world.sunDir);
+      fight.land(world, L, tier);
       if (renderer.xr.isPresenting) headsetLight(true);
       applyMode();
     }
@@ -165,8 +172,8 @@
     }
     function applyMode() {
       var ar = mode === 'ar';
-      world.setAR(ar);
-      scene.fog = ar ? null : new T.FogExp2(land.fog, world.look.fog);
+      world.setAR(ar); fight.xr(mode !== 'flat', ar);
+      scene.fog = ar ? null : new T.FogExp2(land.fog, world.look.fog * 0.62);
       renderer.setClearColor(0x000000, ar ? 0 : 1);
       scene.background = ar ? null : new T.Color(land.fog);
     }
@@ -358,7 +365,7 @@
         x.fillStyle = '#ffd36a'; x.font = '800 54px "Alegreya Sans", sans-serif'; x.fillText(B.combo > 2 ? B.combo + ' combo  ×' + B.mult : '', 40, 200);
         function bar(y, f, c1) { x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(560, y, 420, 30); x.fillStyle = c1; x.fillRect(560, y, 420 * Math.max(0, Math.min(1, f)), 30); }
         x.font = '800 30px "Alegreya Sans", sans-serif'; x.fillStyle = '#fffaf0'; x.fillText('VIGOR', 560, 60); bar(72, B.vigor / B.maxVigor, '#ff7a5a');
-        x.fillText('JOURNEY', 560, 150); bar(162, B.progress, '#ffd36a');
+        x.fillText(B.boss ? 'BOSS' : 'JOURNEY · ROUND ' + (B.round || 1), 560, 150); bar(162, B.boss ? B.bossHp / B.bossMax : B.progress, B.boss ? '#e2483a' : '#ffd36a');
         if (B.hasRage) { x.fillText(B.rageOn ? 'RAGE! ×2' : 'RAGE (fists up when full)', 560, 236); bar(248, B.rage, '#ff9d1a'); }
       });
     }
@@ -380,7 +387,7 @@
         hasRage: upLevel('rage') > 0, rage: 0, rageOn: false, rageUntil: 0, rageLen: upLevel('rage') > 1 ? 12 : 8,
         minSpeed: inten.speed * (test ? 0 : 1), duckNeed: 0.24 - 0.04 * upLevel('boots') + (st.intensity === 'beast' ? 0.05 : 0),
         leanNeed: bmode === 'stand' ? 0.16 - 0.03 * upLevel('boots') : 0.1, nofail: !!st.nofail || !!chart.combo, mode: bmode, pace: chart.pace || 0, intensity: st.intensity,
-        moves: {}, flurry: 0, failed: false, bossDown: false, boss: null, bossHp: 0, bossMax: Math.max(1, Math.ceil(punches * hpFrac)),
+        moves: {}, flurry: 0, failed: false, bossDown: false, boss: null, bossHp: 0, bossMax: Math.max(1, Math.ceil((punches + chart.events.filter(function (e) { return e.open != null; }).length) * hpFrac)),
         // no running audio clock (blocked or failed): the game keeps its own time, without music
         useAudio: audio.running() && !test, clock: 0, tscale: test && test.speed ? test.speed : 1, t0: 0, lastT: 0, progress: 0,
         paused: false, ended: false, beatShown: -1,
@@ -418,7 +425,8 @@
       $('[data-pad]').hidden = mode !== 'flat' || B.follow || B.cam;
       $('[data-camlay]').hidden = !B.cam;
       $('[data-ragebtn]').hidden = !B.hasRage;
-      if (B.bun) spawnBun(); else if (info.t.boss) spawnBoss();
+      if (B.bun) spawnBun();
+      fight.start(B);
       var eye = { x: cal.x, h: cal.h, z: mode === 'flat' ? 1.25 : cal.z };
       if (gshow) { gshow.dispose(); gshow = null; }
       $('[data-gdiff]').hidden = !(SP.ghost && !B.follow);
@@ -427,84 +435,16 @@
       startClip();
       B.t0 = now() + 0.6;
       stopMenuMusic(0.5);
-      if (B.useAudio) audio.startMusic(B.chart.bpm, land.key, B.t0, B.chart.beats);
+      if (B.useAudio) audio.startMusic(B.chart.bpm, land.key, B.t0, B.chart.beats, !!B.boss);
       state = 'battle';
       if (hl) { hl.dispose(); hl = null; }
       if (B.cam && !clip && SP.Highlight && SP.Highlight.supported()) { hl = SP.Highlight(cv, $('[data-camlay]')); if (!hl.start()) hl = null; }
       if (SP.prog() && info.t.n === 1 && !info.training && !info.daily && !info.free && !SP.ghost) SP.markScene('arrive-' + land.key);
     }
-    function spawnBoss() {
-      var g = kit.boss(land.boss.model);
-      g.scale.setScalar(10);
-      g.position.set(cal.x, 2.3, cal.z + world.bossSpot.z - 2);
-      scene.add(g);
-      var bar = vrCanvasPlane(2.4, 0.42, function () {});
-      bar.position.set(0, 0.36, 0); bar.scale.setScalar(1 / 10);
-      g.add(bar);
-      B.boss = { obj: g, bar: bar, shake: 0, stage: 0, throwT: 0, debris: [], parts: [] };
-      // Boss fights 2.0: the boss's own materials (so the damage tint doesn't spread to other snacks) and its small
-      // parts (toppings, horns, sprinkles), which fly off as it takes damage
-      var pupils = g.userData.pupils || [];
-      g.traverse(function (m) {
-        if (!m.isMesh || m === bar || bar.children.indexOf(m) >= 0) return;
-        if (m.material && !Array.isArray(m.material)) m.material = m.material.clone();
-        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-        if (pupils.indexOf(m) < 0 && m.parent === g) B.boss.parts.push(m);
-      });
-      B.boss.parts.sort(function (a, b) { return a.geometry.boundingSphere.radius * a.scale.x - b.geometry.boundingSphere.radius * b.scale.x; });
-      B.boss.parts = B.boss.parts.slice(0, Math.max(2, Math.floor(B.boss.parts.length * 0.5)));
-      B.bossHp = B.bossMax;
-      drawBossBar();
-    }
-    /* The boss at 66% and 33% health: toppings fly off in a burst, cracks open and it darkens. */
-    function bossDamage(stage) {
-      var bo = B.boss, g = bo.obj;
-      bo.stage = stage;
-      var n = Math.min(bo.parts.length, stage === 1 ? 3 : 4);
-      for (var i = 0; i < n; i++) {
-        var m = bo.parts.splice(Math.floor(Math.random() * bo.parts.length), 1)[0];
-        var wp = m.getWorldPosition(new T.Vector3()), wq = m.getWorldQuaternion(new T.Quaternion()), ws = m.getWorldScale(new T.Vector3());
-        g.remove(m); scene.add(m); m.position.copy(wp); m.quaternion.copy(wq); m.scale.copy(ws);
-        bo.debris.push({ m: m, v: new T.Vector3((Math.random() - 0.5) * 6, 4 + Math.random() * 3, 2 + Math.random() * 3), spin: (Math.random() - 0.5) * 12, life: 1.6 });
-        burst(wp, ['#' + m.material.color.getHexString(), '#ffd36a', '#fff3dc'], 14);
-      }
-      var cr = kit.mat('#1b130c');
-      for (var c = 0; c < 3 + stage * 2; c++) {   // cracks: thin dark slivers on the front of the boss
-        var k = new T.Mesh(kit.G.box(0.006, 0.07, 0.004), cr);
-        k.scale.y = 0.7 + Math.random() * 0.8;
-        k.position.set((Math.random() - 0.5) * 0.14, 0.02 + (Math.random() - 0.5) * 0.12, 0.1 + Math.random() * 0.02);
-        k.rotation.z = (Math.random() - 0.5) * 2.2;
-        g.add(k);
-      }
-      g.traverse(function (m) { if (m.isMesh && m.material && m.material.color && m.material !== cr && !m.material.map) m.material.color.multiplyScalar(0.8); });
-      bo.shake = 0.5;
-      popup(stage === 1 ? 'CRACKING!' : 'CRUMBLING!', g.position.clone().setY(3.4), '#ffd36a', 1.6);
-      audio.boom();
-      if (coach) coach.say(stage === 1 ? 'It\'s cracking!' : 'Almost there!', true);
-    }
-    function stepBossFx(dt, t) {
-      var bo = B.boss;
-      for (var i = bo.debris.length - 1; i >= 0; i--) {
-        var d = bo.debris[i];
-        d.life -= dt; d.v.y -= 9 * dt;
-        d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += d.spin * dt; d.m.rotation.z += d.spin * 0.7 * dt;
-        if (d.life <= 0) { scene.remove(d.m); bo.debris.splice(i, 1); }
-      }
-      if (bo.throwT > 0) {   // throwing an attack: rear back, then lunge
-        bo.throwT = Math.max(0, bo.throwT - dt);
-        var k = 1 - bo.throwT / 0.45;
-        bo.obj.rotation.x = k < 0.4 ? -0.35 * (k / 0.4) : -0.35 + 0.65 * Math.sin(Math.min(1, (k - 0.4) / 0.6) * Math.PI);
-      } else if (!B.bossDown) bo.obj.rotation.x *= Math.max(0, 1 - dt * 8);
-    }
-    function drawBossBar() {
-      if (!B.boss) return;
-      B.boss.bar.userData.redraw(function (x, w, h) {
-        x.clearRect(0, 0, w, h);
-        x.fillStyle = 'rgba(28,22,16,.85)'; x.fillRect(0, 0, w, h);
-        x.font = '700 64px Cinzel, serif'; x.fillStyle = '#ffd36a'; x.textAlign = 'center'; x.fillText(land.boss.name, w / 2, 80);
-        x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(40, 112, w - 80, 46);
-        x.fillStyle = '#e2483a'; x.fillRect(40, 112, (w - 80) * Math.max(0, B.bossHp / B.bossMax), 46);
-      });
+    /* The boss has nothing left (sp-fight.js): a few seconds in which every punch counts, like the cage. */
+    function startFinisher(obj, secs) {
+      state = 'flurry'; $('[data-pad]').hidden = true; keys = {};
+      B.cage = { obj: obj, end: now() + secs, finish: true, nextAuto: now() + 0.25 };
     }
     function spawn(ev) {
       var o = { ev: ev, t: B.t0 + ev.b * B.spb, move: ev.move, hand: ev.hand, done: false };
@@ -515,31 +455,23 @@
         o.x = cal.x + p[0]; o.y = cal.h + p[1]; o.arrZ = cal.z + Z_HIT;
         o.dirName = dirOf(ev.move, s); o.dir = o.dirName ? DIRV[o.dirName] : [0, 0, -1];
         o.r = ev.move === 'lunge' ? 0.2 : 0.17;
-        var f = kit.food(ev.enemy); f.scale.setScalar(1.05); g.add(f); o.food = f;
+        if (ev.open != null) { var spot = SP.hash('w' + ev.b); o.x += s * [0, 0.12, 0.05][spot % 3]; o.y += [0.02, -0.2, 0.08, -0.1][spot % 4]; }   // weak spots all over him
+        if (ev.open == null) { var f = kit.food(ev.enemy, ev.gold ? { gold: true } : null); f.scale.setScalar(1.05); g.add(f); o.food = f; }
         if (B.cam) { o.big = CAM_BIG; g.scale.setScalar(CAM_BIG); }   // camera mode: bigger snacks, easier to see and to reach
-        var mk = kit.marker(ev.move, ev.hand, o.dirName); mk.position.z = 0.02; g.add(mk);
+        if (ev.open == null) { var mk = kit.marker(ev.move, ev.hand, o.dirName); mk.position.z = 0.02; g.add(mk); o.mk = mk; }
       } else if (ev.move === 'duck') {
         o.x = cal.x; o.y = cal.h - 0.06; o.arrZ = cal.z - 0.1;
-        kit.add(g, kit.G.cyl(0.075, 0.075, 3.2, 10), '#d9a35c', null, [0, 0, Math.PI / 2]);
-        for (var i = -3; i <= 3; i++) kit.add(g, kit.G.cyl(0.078, 0.078, 0.05, 10), '#a8743a', [i * 0.42, 0, 0], [0, 0, Math.PI / 2]);
         var sp = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label('DUCK', '#ffd36a'), transparent: true })); sp.scale.set(0.6, 0.19, 1); sp.position.y = 0.28; g.add(sp);
       } else if (ev.move === 'lean') {
         o.side = s; o.x = cal.x + s * 0.08; o.y = cal.h - 0.04; o.arrZ = cal.z - 0.1;
-        kit.add(g, kit.G.sph(0.16, 14, 10), land.key === 'storm' ? '#7a3b1e' : '#d23a2a', null, null, [1, 1, 1.3], { emissive: '#3a0a00', emissiveIntensity: 0.3 });
         var sp2 = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label(s > 0 ? '⟵ LEAN' : 'LEAN ⟶', '#ffffff'), transparent: true })); sp2.scale.set(0.6, 0.19, 1); sp2.position.y = 0.3; g.add(sp2);
       } else if (ev.move === 'block') {
         o.x = cal.x; o.y = cal.h - 0.1; o.arrZ = cal.z - 0.35;
-        kit.add(g, kit.G.ico(0.22, 1), '#b8322a', null, null, null, { emissive: '#5a0a00', emissiveIntensity: 0.4 });
         var sp3 = new T.Sprite(new T.SpriteMaterial({ toneMapped: false, map: label('BLOCK', '#ffd36a'), transparent: true })); sp3.scale.set(0.6, 0.19, 1); sp3.position.y = 0.36; g.add(sp3);
-      }
-      if (B.boss && SP.isBody(ev.move) && !B.bossDown) {   // Boss fights 2.0: the boss throws it at you
-        o.bossAttack = true;
-        kit.add(g, kit.G.ico(0.24, 1), '#ff6a1a', null, null, null, { emissive: '#ff4a00', emissiveIntensity: 2.4, transparent: true, opacity: 0.35 });
-        B.boss.throwT = 0.45;
-        popup(ev.move === 'duck' ? '⚠ DUCK!' : ev.move === 'lean' ? '⚠ DODGE!' : '⚠ BLOCK!', B.boss.obj.position.clone().setY(3.1), '#ff8a78', 1.2);
       }
       o.obj = g;
       g.position.set(o.x, o.y, o.arrZ - (o.t - now()) * B.speed);
+      fight.spawn(o);
       if (B.bun) g.scale.setScalar(o.big || 1);
       scene.add(g);
       B.live.push(o);
@@ -558,20 +490,20 @@
       if (weak) B.weak++; else B.hits++;
       o.ev.res = weak ? 1 : 2; if (grec) grec.hit(o.ev.b, o.ev.res, (now() - o.t) * 1000, B.score);
       addMove(o.move);
+      var perfect = !weak && fight.timing(o), kindOf = content.snacks && content.snacks[o.ev.enemy];
+      if (perfect) B.score += 50 * B.mult;
       B.vigor = Math.min(B.maxVigor, B.vigor + 1.5);
       if (B.hasRage && !B.rageOn) B.rage = Math.min(1, B.rage + 1 / 30);
       var p = o.obj.position;
       var pd = o.dir;
       if (glove && glove.vel && glove.speed > 0.1) pd = [glove.vel.x / glove.speed, glove.vel.y / glove.speed, glove.vel.z / glove.speed];
       burst(p, o.food ? colorsOf(o.food) : ['#ffd36a'], weak ? 14 : 22, pd, weak ? 0.2 : power);
-      if (impact) { impact.position.copy(p); impact.color.set(weak ? '#fff3dc' : '#ffcf6a'); impactI = weak ? 3 : 5 + power * 6; }
-      popup(weak ? (wrongHand ? 'WRONG FIST' : 'WEAK') : power > 0.65 ? 'SMASH!' : 'HIT', p, weak ? '#fffaf0' : power > 0.65 ? '#ffd36a' : '#b6e07a', weak ? 0.36 : 0.44);
-      audio.hit(power, weak);
+      if (impact) { impact.position.copy(p); impact.color.set(weak ? '#fff3dc' : '#ffcf6a'); impactI = o.still ? 1.6 : weak ? 3 : 5 + power * 6; }
+      popup(weak ? (wrongHand ? 'WRONG FIST' : 'WEAK') : perfect ? 'PERFECT!' : power > 0.65 ? 'SMASH!' : 'HIT', p, weak || perfect ? '#fffaf0' : power > 0.65 ? '#ffd36a' : '#b6e07a', weak ? 0.36 : perfect ? 0.5 : 0.44);
+      audio.hit(power, weak, kindOf ? kindOf.crunch : o.still ? 'wet' : null, perfect);
       if (glove) buzz(glove, weak ? 0.3 : 0.5 + power * 0.5, 45);
       if (phone && phone.connected) phone.hit(weak ? 0.2 : power);
-      if (B.boss) { B.bossHp = Math.max(0, B.bossHp - 1); B.boss.shake = Math.max(B.boss.shake, 0.25); drawBossBar();
-        var bstage = B.bossHp / B.bossMax <= 0.33 ? 2 : B.bossHp / B.bossMax <= 0.66 ? 1 : 0;
-        if (bstage > B.boss.stage && B.bossHp > 0) bossDamage(bstage); if (B.bossHp === 0 && !B.bossDown) { B.bossDown = true; popup('BOSS DOWN!', B.boss.obj.position.clone().setY(3), '#ffd36a', 2.2); audio.boom(); } }
+      fight.hit(o, weak, power, perfect, pd);
     }
     function scoreBody(o) {
       if (o.done) return;
@@ -583,16 +515,17 @@
       B.hits++; addMove(o.move);
       o.ev.res = 2; if (grec) grec.hit(o.ev.b, 2, (now() - o.t) * 1000, B.score);
       B.vigor = Math.min(B.maxVigor, B.vigor + 1.5);
-      var p = headPos().clone(); p.z -= 0.6; p.y += 0.1;
-      popup(o.move === 'duck' ? 'NICE DUCK' : o.move === 'lean' ? 'NICE LEAN' : 'BLOCKED!', p, '#b6e07a', 0.4);
+      var p = headPos().clone(); p.z -= mode === 'flat' ? 1.7 : 0.9; p.y += 0.12;
+      popup(fight.praise(o), p, '#b6e07a', 0.4); fight.body(o);
       if (o.move === 'block') { burst(o.obj.position, ['#d23a2a', '#ff7a5a', '#ffd36a'], 22); if (impact) { impact.position.copy(o.obj.position); impactI = 8; } audio.hit(0.8, false); gloves.forEach(function (g) { buzz(g, 0.7, 60); }); }
       else audio.whoosh();
     }
     function miss(o) {
       if (o.done) return;
       o.done = true; o.missed = true;
-      B.combo = 0; B.mult = 1; B.misses++;
-      o.ev.res = 0; if (grec) grec.hit(o.ev.b, 0, 0, B.score);
+      B.misses++; o.ev.res = 0; if (grec) grec.hit(o.ev.b, 0, 0, B.score);
+      if (o.still) return fight.missed(o);   // a weak spot you didn't get to: no harm done
+      B.combo = 0; B.mult = 1; fight.missed(o);
       if (hl) hl.combo(0);
       var p = SP.isBody(o.move) ? headPos().clone().setZ(headPos().z - 0.6) : o.obj.position;
       if (B.lid > 0) { B.lid--; popup('POT LID!', p, '#ffd36a'); audio.tick(); return; }
@@ -640,16 +573,11 @@
       // move + judge
       var head = headPos();
       for (var i = B.live.length - 1; i >= 0; i--) {
-        var o = B.live[i];
+        var o = B.live[i]; if (!o) continue;   // (a knock-out empties the list)
         var z = o.arrZ - (o.t - t) * B.speed;
-        if (o.done && !o.missed && !SP.isBody(o.move)) {  // popped: grow and vanish
-          var k = (t - o.hitAt) / 0.18;
-          o.obj.scale.setScalar((o.big || 1) * (1 + k * 0.6)); o.obj.visible = k < 1;
-          if (k > 1) { scene.remove(o.obj); B.live.splice(i, 1); }
-          continue;
-        }
-        o.obj.position.set(o.x, o.y + (o.food ? Math.sin(t * 5 + o.ev.b) * 0.012 : 0) + (o.bossAttack ? (3.2 - o.y) * Math.pow(Math.max(0, Math.min(1, (o.t - t) / B.lead)), 1.6) : 0), z);
-        if (o.food) { o.food.rotation.y = Math.sin(t * 2 + o.ev.b) * 0.25; (o.food.userData.pupils || []).forEach(function (pp, n) { pp.position.x = pp.userData.base.x + Math.sin(t * 9 + n * 2 + o.ev.b) * 0.008; }); }
+        if (o.done && !o.missed && !SP.isBody(o.move)) { B.live.splice(i, 1); continue; }   // it flies off (sp-fight.js)
+        if (B.bun) { o.obj.position.set(o.x, o.y + (o.food ? Math.sin(t * 5 + o.ev.b) * 0.012 : 0), z); if (o.food) o.food.rotation.y = Math.sin(t * 2 + o.ev.b) * 0.25; }
+        else fight.move(o, t, z);
         if (!o.done) {
           if (!SP.isBody(o.move)) {
             if (t > o.t + 0.32 + B.camLag) miss(o);
@@ -659,7 +587,7 @@
             else if (t - B.camLag > o.t + (o.move === 'block' ? 0.06 : 0.13)) miss(o);
           }
         }
-        var gone = z > cal.z + 2.5 || (o.done && o.move === 'block' && !o.missed) || (o.done && SP.isBody(o.move) && t > o.t + 0.6);
+        var gone = z > cal.z + 2.5 || (o.done && o.move === 'block' && !o.missed) || (o.done && SP.isBody(o.move) && t > o.t + 0.6) || (o.still && o.done);
         if (gone) { scene.remove(o.obj); B.live.splice(i, 1); }
       }
       // VR fists
@@ -683,8 +611,7 @@
       if (B.rageOn && t > B.rageUntil) { B.rageOn = false; B.rage = 0; }
       // the end
       B.progress = B.bun ? 1 - B.bun.hp / B.bun.max : Math.min(1, Math.max(0, (t - B.t0) / (B.endB * B.spb + 1)));
-      if (B.boss) stepBossFx(dt, t);
-      if (B.boss) { var bo = B.boss.obj; bo.rotation.y = Math.sin(t * 0.8) * 0.3; if (B.boss.shake > 0) { B.boss.shake -= dt; bo.position.x = cal.x + Math.sin(t * 60) * 0.15; } else bo.position.x = cal.x; if (B.bossDown) { bo.scale.multiplyScalar(Math.max(0.9, 1 - dt * 1.5)); bo.rotation.z += dt * 3; } }
+      if (state !== 'battle') return;   // the finisher has started
       if (B.bun ? B.bun.over : B.idx >= ev.length && !B.live.some(function (o) { return !o.done; }) && t > B.t0 + B.endB * B.spb + 0.8) endBattle();
     }
     /* Camera tuning (the camera panel; kept in this browser): punch sensitivity and how far the camera lags behind. */
@@ -738,7 +665,7 @@
         // a swing the camera read the wrong way (or as a straight punch) still counts as a hit, just not a perfect one
         if (best.dirName) { var dv = DIRV[best.dirName], sp = Math.hypot(p.vx, p.vy) || 1; q = p.dir ? Math.max(0.45, (p.vx * dv[0] + p.vy * dv[1]) / sp) : 0.6; }
         else q = p.dir === null ? 1 : 0.8;
-        flatPunch(gi, best.obj.position);
+        flatPunch(gi, best.obj.position, best.dirName);
         scoreHit(best, { hand: p.hand }, q, p.power);
       });
       if (B.hasRage && B.rage >= 1 && !B.rageOn && cam.fistsUp()) rage();
@@ -761,7 +688,7 @@
       B.live.forEach(function (o) {
         if (o.done) return;
         var dtm = o.t - t;
-        if (!SP.isBody(o.move)) { if (dtm < 0.06) { flatPunch(o.hand === 'L' ? 0 : 1, o.obj.position); scoreHit(o, null, 1, 0.9); } }
+        if (!SP.isBody(o.move)) { if (dtm < 0.06) { flatPunch(o.hand === 'L' ? 0 : 1, o.obj.position, o.dirName); scoreHit(o, null, 1, 0.9); } }
         else if (dtm < 0.45) { if (o.move === 'duck') keys.duck = 1; if (o.move === 'lean') keys[o.side > 0 ? 'left' : 'right'] = 1; if (o.move === 'block') keys.block = 1; }
       });
       if (B.hasRage && B.rage >= 1) rage();
@@ -812,10 +739,10 @@
       else if (info.weekly && acc >= 0.5) callout('Well boxed!<small>' + esc(info.weekly.name) + ', drilled for real.</small>', 2200);
       else if (info.t.boss && !B.bossDown) callout(esc(land.boss.name) + ' escapes!<small>Hit more snacks to wear the boss down.</small>', 2600);
       else if (acc < 0.5) callout('The Horde holds…<small>Hit at least half the snacks to free this territory.</small>', 2600);
-      else if (info.t.boss) callout('Victory!<small>' + esc(land.boss.name) + ' is defeated.</small>', 2400);
+      // (a beaten boss has just had his knock-out: nothing more to say)
       audio.stopMusic();
       state = 'ending';
-      setTimeout(finish, test ? 300 : 2200);
+      setTimeout(finish, test ? 300 : B.bossDown && info.t.boss && !B.bun ? 700 : 2200);
     }
     function startFlurry(villager) {
       state = 'flurry';
@@ -833,7 +760,7 @@
     }
     function stepFlurry(dt) {
       var t = now(), c = B.cage;
-      c.obj.rotation.y = Math.sin(t * 3) * 0.08;
+      c.obj.rotation.y = Math.sin(t * 3) * 0.08; c.shake = Math.max(0, (c.shake || 0) - dt * 5); c.obj.rotation.z = Math.sin(t * 46) * 0.09 * c.shake;
       if (mode !== 'flat') {
         gloves.forEach(function (g) {
           if (!g.tracked) return;
@@ -849,7 +776,13 @@
         if (t > c.nextAuto) flatPunch(B.flurry % 2, c.obj.position);
         while (t > c.nextAuto && c.nextAuto < c.end) { c.nextAuto += 0.25; flurryHit(null); }
       }
+      if (t > c.end && c.finish) {
+        B.cage = null; state = 'ending'; var mine = B;
+        setTimeout(function () { if (alive && B === mine && state === 'ending') endBattle(); }, test ? 300 : fight.knockout() * 1000); if (test) fight.knockout();
+        return;
+      }
       if (t > c.end) {
+        fight.freed(c.obj.position.x, c.obj.position.y, c.obj.position.z);
         burst(c.obj.position, ['#8a8f96', '#d23a2a', '#ffd36a', '#fffaf0'], 40);
         scene.remove(c.obj);
         audio.chime();
@@ -864,6 +797,8 @@
       B.flurry++;
       B.score += 25 * B.mult;
       addMove('flurry');
+      if (B.cage.finish) { fight.finishHit(B.flurry); audio.hit(0.8, false, 'wet'); if (g) buzz(g, 0.8, 35); return; }
+      B.cage.shake = 1; audio.hit(0.35, false, 'tin');
       B.cage.obj.position.x = cal.x + (Math.random() - 0.5) * 0.04;
       burst(B.cage.obj.position, ['#ffd36a', '#fffaf0'], 5);
       audio.hit(0.5, false);
@@ -875,16 +810,16 @@
       var flurry = moves.flurry || 0; delete moves.flurry;
       return { total: B.total, hits: B.hits, weak: B.weak, max_combo: B.maxCombo, score: B.score,
         seconds: Math.max(5, Math.round(now() - B.t0)), flurry: flurry, moves: moves, failed: B.failed, boss_down: B.bossDown,
-        intensity: B.intensity, follow: !!B.follow, mode: B.mode, ghost: SP.ghost && !B.follow ? SP.ghost.token : null };
+        intensity: B.intensity, facts: fight.facts(), follow: !!B.follow, mode: B.mode, ghost: SP.ghost && !B.follow ? SP.ghost.token : null };
     }
     function finish() {
       if (!alive) return;
       state = 'saving';
       $('[data-hud]').hidden = true; $('[data-camlay]').hidden = true; if (vr.hud) { scene.remove(vr.hud); vr.hud = null; }
-      if (B.boss) { scene.remove(B.boss.obj); B.boss.debris.forEach(function (d) { scene.remove(d.m); }); }
       var st = stats(), acc = (B.hits + 0.5 * B.weak) / Math.max(1, B.total);
       if (fig) { scene.remove(fig.group); fig = null; }
       lastRec = grec ? grec.done({ score: B.score, acc: Math.round(acc * 100), secs: st.seconds, combo: B.maxCombo, pace: B.pace, mode: B.mode, intensity: B.intensity }) : null; grec = null;
+      B.lastSt = st; fight.stop();
       B.vsGhost = gshow ? { mine: B.score, theirs: SP.ghost.rec.score, name: SP.ghost.name } : null;
       if (gshow) { gshow.dispose(); gshow = null; }
       B.heard = B.follow ? null : SP.listen(tid, settings(), { acc: acc, failed: B.failed, total: B.total, weak: B.weak });
@@ -917,6 +852,10 @@
         else if (w.kind === 'skin') { var c = content.categories.filter(function (x) { return x.key === w.id; })[0]; em = '🥊'; title = c.skin + ' gloves unlocked'; sub = 'You finished ' + c.name + '!'; cls = 'legendary'; }
         else if (w.kind === 'daily') { em = '🔥'; title = w.streak > 1 ? w.streak + '-day streak!' : 'Streak started!'; sub = 'Come back tomorrow for a new gauntlet and more sprouts'; cls = w.streak >= 7 ? 'legendary' : ''; }
         else if (w.kind === 'bounty') { em = '🎯'; title = 'Daily bounty!'; sub = 'Double sprouts for this territory today'; }
+        else if (w.kind === 'order') { em = '🧾'; title = w.text; sub = 'Order filled: +15 sprouts'; }
+        else if (w.kind === 'dex') { var dk = content.snacks[w.id]; em = ['🥉', '🥈', '🥇'][w.tier - 1]; title = dk.name + ' ×' + content.tiers[w.tier - 1]; sub = 'Snackdex ' + ['bronze', 'silver', 'gold'][w.tier - 1] + ': more sprouts'; cls = w.tier === 3 ? 'legendary' : ''; }
+        else if (w.kind === 'met') { var mk2 = content.snacks[w.id]; em = '📖'; title = 'Met ' + mk2.name; sub = mk2.line; }
+        else if (w.kind === 'belt') { em = '🥋'; title = 'New belt: ' + w.name; sub = 'For stars, orders and your Snackdex together'; cls = 'legendary'; }
         else if (w.kind === 'victory') { em = '🍲'; title = 'The Everpot bubbles again!'; sub = 'You saved Nourra. Now find everyone you missed.'; cls = 'legendary'; }
         else return null;
         return { em: em, title: title, sub: sub, cls: cls };
@@ -986,7 +925,7 @@
       if (how === 'follow') startFollow(); else if (how === 'cam') startCam(true); else startFlat();
     }
     function showResults(r, st) {
-      state = 'results';
+      state = 'results'; fight.fill(r.cleared ? 1 : 0.12);
       menuMusic();
       var sceneKey = (r.rewards || []).filter(function (w) { return w.kind === 'scene'; }).map(function (w) { return w.id; })[0];
       if (mode !== 'flat') return vrResults(r, st, sceneKey);
@@ -1039,6 +978,7 @@
         (fol && !r.guest && !r.error ? '<div class="ui-note">🧍 Logged to your workout. Treasures need a real fight.</div>' : '') +
         (fol && r.guest ? '<div class="ui-note">Nice shadowboxing! <b>Sign up</b> to log every workout and start the journey across Nourra.</div>' : '') +
         (r.guest && !fol ? '<div class="ui-note">Nice punching! <b>Sign up</b> to save your progress and start the journey across Nourra.</div>' : '') +
+        (B.orders ? '<div class="ui-divider">Chef\'s orders</div>' + SP.ordersHtml(B.orders, ((SP.prog() && SP.prog().terr[tid]) || {}).orders, st) + (r.cleared ? '' : '<p class="pl-note">Orders count when you win the battle.</p>') : '') +
         (rewardRows(r).length ? '<div class="ui-divider">Spoils</div><div class="pl-rewards">' + rewardRows(r).map(function (w, i) {
           return '<div class="pl-reward ' + w.cls + '" style="animation-delay:' + (i * 0.12) + 's"><span class="em">' + w.em + '</span><div><b>' + esc(w.title) + '</b><span>' + esc(w.sub) + '</span></div></div>';
         }).join('') + '</div>' : '') +
@@ -1107,11 +1047,11 @@
       var st = settings(), chart = SP.chart(tid, st), counts = {};
       chart.events.forEach(function (e) { if (e.move) counts[e.move] = (counts[e.move] || 0) + 1; });
       var movesLine = Object.keys(counts).map(function (m) { return content.moves[m].icon + ' ' + content.moves[m].name; }).join('  ');
-      var c = vrCanvasPlane(1.0, 0.56, drawCard({ eyebrow: info.training ? 'Lesson' : land.name + ' · ' + land.element, title: info.t.name,
+      var tall = info.t.orders && !info.daily && p, c = vrCanvasPlane(1.0, tall ? 0.78 : 0.56, drawCard({ eyebrow: info.training ? 'Lesson' : land.name + ' · ' + land.element, title: info.t.name,
         body: [info.combo ? 'Learn a real combination: ' + info.combo.num : info.weekly ? 'The Move of the week' : info.t.boss ? 'Boss: ' + land.boss.name : info.t.villager ? 'Rescue: ' + content.villagers[info.t.villager].name : 'Learn every move', movesLine,
-          content.body[SP.bodyMode(st)].name + ' · ' + content.intensity[st.intensity].name + ' · green ring = left fist, red = right'],
+          content.body[SP.bodyMode(st)].name + ' · ' + content.intensity[st.intensity].name + ' · green ring = left fist, red = right'].concat(info.t.orders && !info.daily && p ? [info.t.orders.map(function (o, i) { return (((p.terr[tid] || {}).orders || []).indexOf(i) >= 0 ? '✓ ' : '· ') + o.text; }).join('   ')] : []),
         foot: 'Punch the golden orb to begin · trigger = bring cards to you' }));
-      vrAdd(c, cal.x, cal.h + 0.12, cal.z - 1.3);
+      vrAdd(c, cal.x, cal.h + (tall ? 0.24 : 0.12), cal.z - 1.3);
       vr.redo = vrStartCard;
       vrOrb('START', cal.x, cal.h - 0.32, cal.z - 0.5, function () { warmThen(function () { startBattle(); }); });
       vrOrb('MENU', cal.x + 0.5, cal.h - 0.45, cal.z - 0.55, vrHub, '#c9b8a0');
@@ -1241,7 +1181,7 @@
       audio.stopMusic(); coach.stop();
       if (hl) { hl.dispose(); hl = null; }
       B.live.forEach(function (o) { scene.remove(o.obj); });
-      if (B.boss) { scene.remove(B.boss.obj); B.boss.debris.forEach(function (d) { scene.remove(d.m); }); }
+      fight.stop();
       if (B.cage) scene.remove(B.cage.obj);
       if (fig) { scene.remove(fig.group); fig = null; }
       if (gshow) { gshow.dispose(); gshow = null; }
@@ -1252,9 +1192,10 @@
     }
 
     /* ---------------------------------------------------------------- flat-screen play */
-    function flatPunch(i, worldPos) {
+    var ARC = { left: [0.26, 0], right: [-0.26, 0], up: [0, -0.24], down: [0, 0.26] };   // where a swing comes from
+    function flatPunch(i, worldPos, dirName) {
       var g = flatGloves[i]; if (!g) return;
-      g.anim = 0.2;
+      g.anim = 0.24; g.arc = ARC[dirName] || null;
       g.target.copy(worldPos); camera.worldToLocal(g.target);
       g.target.multiplyScalar(0.7);
     }
@@ -1284,7 +1225,13 @@
       flatGloves.forEach(function (g, i) {
         var guard = tmpV.set(i ? 0.08 : -0.08, -0.06, -0.34);
         var pos = tmpV2.copy(g.track).lerp(guard, body.block);
-        if (g.anim > 0) { g.anim -= dt; var a = Math.sin(Math.max(0, g.anim) / 0.2 * Math.PI); pos.lerp(g.target, a); }
+        var roll = 0, pitch = 0, beatT = performance.now() / 1000;
+        if (g.anim > 0) {   // fast out, slower back; a hook comes round the side, an uppercut from below; the fist turns over
+          g.anim -= dt; var k1 = 1 - Math.max(0, g.anim) / 0.24, a = k1 < 0.38 ? 1 - Math.pow(1 - k1 / 0.38, 3) : 1 - Math.pow((k1 - 0.38) / 0.62, 2) * (3 - 2 * (k1 - 0.38) / 0.62); pos.lerp(g.target, a);
+          if (g.arc) { var sw = Math.sin(Math.min(1, k1 / 0.38) * Math.PI) * (k1 < 0.38 ? 1 : 0); pos.x += g.arc[0] * sw; pos.y += g.arc[1] * sw; }
+          roll = (i ? 1 : -1) * a * (g.arc ? 0.5 : 1.1); pitch = g.arc && g.arc[1] < 0 ? a * 0.9 : g.arc && g.arc[1] > 0 ? -a * 0.7 : 0;
+        } else if (body.block < 0.5) { pos.y += Math.sin(beatT * 3.1 + i * 2) * 0.006; pos.x += Math.sin(beatT * 1.7 + i) * 0.004; }
+        g.mesh.rotation.set(0.5 - Math.max(0, 0.5 * Math.min(1, g.anim > 0 ? 1 : 0)) + pitch, i ? -0.15 : 0.15, roll);
         g.mesh.position.copy(pos);
         g.mesh.visible = !(camMode || state === 'camcal');   // camera mode: your own arms on the camera layer stand in for the 3D gloves
         g.mesh.getWorldPosition(g.pos);
@@ -1295,7 +1242,7 @@
     function pick(px, py) {
       var rect = cv.getBoundingClientRect(), best = null, bestD = 1e9, t = now();
       B.live.forEach(function (o) {
-        if (o.done || SP.isBody(o.move)) return;
+        if (o.done || SP.isBody(o.move) || !o.obj.visible) return;
         var dtm = o.t - t;
         if (dtm > 0.95 || dtm < -0.32) return;
         tmpV.copy(o.obj.position).project(camera);
@@ -1321,7 +1268,7 @@
       down = null;
       if (!o || o.done) return;
       var dir = Math.hypot(dx, dy) < 22 ? null : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy < 0 ? 'up' : 'down');
-      flatPunch(o.hand === 'L' ? 0 : 1, o.obj.position);
+      flatPunch(o.hand === 'L' ? 0 : 1, o.obj.position, o.dirName);
       scoreHit(o, null, dir === o.dirName ? 1 : 0.1, 0.75);
     }
     var KEYMAP = { ArrowDown: 'duck', KeyS: 'duck', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'block', ArrowUp: 'block', KeyW: 'block' };
@@ -1408,6 +1355,7 @@
         ghostIntro() + '<p class="muted" style="margin:0">' + esc(hub ? 'Everything is in the headset: your journey, the Daily Gauntlet, a 5-minute session and Big Bun.' : info.combo ? (info.combo.blurb || 'Your own combination.') + ' Big Bun shows it one punch at a time; every clean round knocks him back.' : info.weekly ? info.weekly.cues[0] + ' ' + info.weekly.cues[1] + ' This fight is full of it.' : info.training ? 'Sir Broccolot will teach you every move, one at a time: jabs, ducks, leans, uppercuts, hooks, hammer fists, lunges and blocks. Then a little of everything.' :
           info.daily ? 'Today\'s gauntlet in ' + land.name + ': the same battle for every player, wherever they are on the journey. Clear it once a day for bonus sprouts and keep your streak going.' :
           info.t.boss ? land.boss.blurb : land.blurb) + '</p>' +
+        (info.t.boss && !info.combo && content.boss_says ? '<p class="sf-tell"><b>How to read ' + esc(land.boss.name) + ':</b> ' + esc(content.boss_says[land.key].tell) + '</p>' : '') +
         '<div class="pl-meta">' + (info.daily && p && p.daily ? (p.daily.streak ? '<span class="ui-badge gold">🔥 ' + p.daily.streak + '-day streak</span>' : '') +
           (p.daily.done ? '<span class="ui-badge good">✓ Done today</span>' : '') + (p.daily.best ? '<span class="ui-badge">Today\'s best ' + Number(p.daily.best).toLocaleString() + '</span>' : '') : '') +
         (info.t.boss && !info.combo ? '<span class="ui-badge bad">Boss: ' + esc(land.boss.name) + '</span>' : '') +
@@ -1418,6 +1366,7 @@
         (note ? '<div class="ui-note" style="margin-bottom:12px">' + esc(note) + '</div>' : '') +
         (showScene ? '<div class="ui-divider">' + esc(content.scenes[arrive].title) + '</div>' + SP.sceneHtml(arrive) + '<div style="height:6px"></div>' : '') +
         rowsHtml(st, rs, ended) + modesHtml +
+        (info.t.orders && !info.daily && p ? '<div class="ui-divider">Chef\'s orders</div>' + SP.ordersHtml(info.t.orders, (best || {}).orders) : '') +
         '<details class="sn-more"><summary>Moves in this battle</summary><div class="pl-moves">' + Object.keys(counts).map(function (m) {
           var mv = content.moves[m];
           return '<span class="sp-chip ' + (land.emphasis.indexOf(m) >= 0 && !info.training ? 'em' : '') + '" title="' + esc(mv.how) + '">' + mv.icon + ' ' + esc(mv.name) + (info.combo ? '' : ' ×' + counts[m]) + '</span>';
@@ -1949,7 +1898,7 @@
     function vrResume() {
       vrClear();
       var h = headPos(), c2 = { x: h.x, z: h.z, h: Math.max(0.9, h.y) };
-      if (B) B.live.forEach(function (o) { o.x += c2.x - cal.x; o.y += c2.h - cal.h; o.arrZ += c2.z - cal.z; });   // you may have moved: everything comes along
+      if (B) B.live.forEach(function (o) { o.x += c2.x - cal.x; o.y += c2.h - cal.h; o.arrZ += c2.z - cal.z; if (o.fromZ != null) o.fromZ += c2.z - cal.z; });   // you may have moved: everything comes along
       cal = c2; vrHud();
       var n = 3;
       (function tick() {
@@ -2017,6 +1966,7 @@
       else if ((state === 'menu' || state === 'camcal') && mode === 'flat') { camera.position.set(Math.sin(tt * 0.1) * 0.6, 1.7, 1.6); camera.lookAt(0, 1.3, -6); }
       if (mode !== 'flat') { waitForHead(); vrOrbs(); }
       world.update(dt, tt);
+      fight.step(state === 'paused' ? 0 : dt, now(), state === 'battle'); fight.crew().group.visible = state !== 'guide' && state !== 'check' && !(B && B.bun);
       var fxs = 1;
       if (slowmo > 0) { slowmo = Math.max(0, slowmo - dt); fxs = 0.25 + 0.75 * Math.pow(1 - slowmo / 0.75, 2); }
       if (fovKick > 0 && mode === 'flat') {
@@ -2069,7 +2019,7 @@
     });
     window.SP_GAME = { state: function () { return state; }, battle: function () { return B; }, mode: function () { return mode; },
       cam: function () { return cam; }, layProject: layProject, gfx: function () { return tier; }, playMode: function () { return playMode; },
-      phone: function () { return phone; }, highlight: function () { return hl; }, coach: function () { return coach; }, guide: function () { return guide; }, clip: function () { return clip; }, rec: function () { return lastRec; }, fig: function () { return fig; }, scene: function () { return scene; },
+      phone: function () { return phone; }, highlight: function () { return hl; }, coach: function () { return coach; }, guide: function () { return guide; }, clip: function () { return clip; }, rec: function () { return lastRec; }, fight: function () { return fight; }, renderer: function () { return renderer; }, fig: function () { return fig; }, scene: function () { return scene; },
       // preview the in-headset cards on a flat screen (tests and design checks)
       vrPreview: function (what) { panelWrap.hidden = true; state = 'preview'; stepFlat(0); if (what === 'story') vrStory('arrive-meadow', function () {}); else if (what === 'hub') vrHub(); else if (what === 'check') vrCheck(); else if (what === 'pause') vrPause(true); else vrStartCard(); } };
     return {
@@ -2080,6 +2030,7 @@
         try { if (session) session.end(); } catch (e) {}
         if (cam) { cam.stop(); cam = null; }
         if (phone) { phone.close(); phone = null; }
+        if (fight) fight.destroy();
         if (post) post.dispose();
         if (mirror) mirror.dispose();
         if (world) world.dispose();

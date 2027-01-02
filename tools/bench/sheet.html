@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#87b6d8}canvas{display:block}</style>
+<!--tags-->
+<canvas id=c></canvas><script>
+window.SP_BRIDGE=function(p){return fetch('/rpc',{method:'POST',body:p}).then(function(r){return r.text()})};
+/* every model at a glance. show('snacks'), show('boss', 'meadow', 'windup'), show('bosses'), show('gloves') */
+var T, kit, R, S, C, sizes = [innerWidth, innerHeight], rigs = [];
+addEventListener('load', function () { SP.load().then(function () { return SP.three(); }).then(function (t) {
+  T = t; R = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.outputColorSpace = T.SRGBColorSpace; R.shadowMap.enabled = true; SP.tone(T, R); R.toneMappingExposure = 1.05;
+  kit = SP.Kit(T); window.BENCH = true;
+}).catch(function (e) { console.error(e.stack || e); }); });
+function fresh(fov, pos, at) {
+  S = new T.Scene(); S.background = new T.Color('#9cc7e6'); C = new T.PerspectiveCamera(fov, innerWidth / innerHeight, 0.01, 100); C.position.fromArray(pos); C.lookAt(at[0], at[1], at[2]);
+  S.add(new T.HemisphereLight('#ffffff', '#8a6a4a', 1.5)); var d = new T.DirectionalLight('#fff3dc', 2.6); d.position.set(3, 6, 5); S.add(d);
+}
+/* the Snackdex portraits: 7 x 4 cells of 150 px, see-through, in the order of SP.FOODS -> <outdir>/sp-dex.webp */
+function dex() {
+  fresh(30, [0, 0, 9], [0, 0, 0]); S.background = null; var r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(1050, 600); r.outputColorSpace = T.SRGBColorSpace; SP.tone(T, r); r.setClearColor(0, 0);
+  var w = 7 * 0.44 / 2, h = 4 * 0.44 / 2; C = new T.OrthographicCamera(-w, w, h, -h, 0.1, 50); C.position.set(0, 0, 9);
+  SP.FOODS.forEach(function (k, i) { var g = kit.food(k); g.position.set((i % 7 - 3) * 0.44, (1.5 - Math.floor(i / 7)) * 0.44 - 0.01, 0); g.rotation.y = -0.2; var b = new T.Box3().setFromObject(g), z = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()), s = Math.min(1.3, 0.41 / Math.max(z.x, z.y)); g.scale.setScalar(s); g.position.x -= (c.x - g.position.x) * s; g.position.y -= (c.y - g.position.y) * s; S.add(g); });
+  r.render(S, C); return fetch('/save/sp-dex.webp', { method: 'POST', body: r.domElement.toDataURL('image/webp', 0.86) }).then(function () { return SP.FOODS.join(','); });
+}
+function show(what, key, act) {
+  rigs = []; var t0 = performance.now();
+  if (what === 'snacks') { fresh(30, [0, 0, 3.4], [0, 0, 0]); SP.FOODS.forEach(function (k, i) { var g = kit.food(k); g.position.set((i % 7 - 3) * 0.43, (1.5 - Math.floor(i / 7)) * 0.44, 0); g.rotation.y = -0.25; S.add(g); }); }
+  if (what === 'gloves') { fresh(34, [0, 0.25, 2.6], [0, 0.1, 0]); ['#4fb35f', '#e2483a'].forEach(function (c, i) { var g = kit.glove(c, '#d23a2a'); g.scale.setScalar(2); g.position.set(-1 + i * 0.5, 0.25, 0); g.rotation.y = i ? 0.9 : 0; S.add(g); });
+    [['jab', 'L', null], ['hook', 'R', 'left'], ['uppercut', 'A', 'up'], ['jab', 'R', null, true]].forEach(function (m, i) { var g = kit.marker(m[0], m[1], m[2], m[3]); g.position.set(-0.1 + i * 0.5, 0.45, 0); S.add(g); });
+    var cage = kit.cage(); cage.position.set(0.3, -0.35, 0); S.add(cage); var cr = SP.CornerCrew(T, kit); ['pickles', 'brocco'].forEach(function (k, i) { var g = cr.who(k).g; g.position.set(-1 + i * 0.6, -0.75, 0.2); g.rotation.y = 0.1; }); S.add(cr.group); }
+  if (what === 'bosses') { fresh(30, [0, 3.6, 17], [0, 3.3, 0]); SP.BossRig.keys.forEach(function (k, i) { var r = SP.BossRig(T, kit, k); r.put((i % 5 - 2) * 3.4, 0, 1); r.group.userData.up = i < 5 ? 3.9 : 0; if (act) r.act(act, 9); rigs.push(r); var h = new T.Group(); h.position.y = i < 5 ? 3.9 : 0; h.add(r.group); S.add(h); }); }
+  if (what === 'boss') { fresh(32, [0, 1.9, 7.2], [0, 1.75, 0]); ['idle', act || 'windup', 'dizzy'].forEach(function (a, i) { var r = SP.BossRig(T, kit, key); r.put((i - 1) * 2.9, 0, 0.85); r.act(a, 9); if (i === 2) r.crack(2); rigs.push(r); S.add(r.group); }); }
+  for (var i = 0; i < 70; i++) rigs.forEach(function (r) { r.update(0.016, i * 0.03); });
+  R.render(S, C); var inf = R.info.render; return what + ' ' + (key || '') + ': ' + inf.calls + ' calls, ' + inf.triangles + ' triangles, ' + Math.round(performance.now() - t0) + ' ms';
+}
+</script>

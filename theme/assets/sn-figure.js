@@ -27,7 +27,7 @@
     var seated = false, stool = null, kick = 0, kickV = 0, wob = 0;
     /* ---- body */
     if (bun) {
-      var b = kit.food('burger', true); b.scale.setScalar(3.5); b.position.y = K.chest + 0.02; up.add(b); root.userData.food = b;
+      var b = kit.food('burger', { bare: true }); b.scale.setScalar(3.5); b.position.y = K.chest + 0.02; up.add(b); root.userData.food = b;
       kit.add(up, G.tor(0.5, 0.045), '#d23a2a', [0, K.chest - 0.32, 0], [Math.PI / 2, 0, 0]);    // a champion's belt
       kit.add(up, G.cyl(0.11, 0.11, 0.05, 14), '#f2c14e', [0, K.chest - 0.32, 0.53], [Math.PI / 2, 0, 0], null, { roughness: 0.25, metalness: 0.8 });
     } else {

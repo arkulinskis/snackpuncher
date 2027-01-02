@@ -51,9 +51,19 @@ workout ledger keeps score. Built on [Anvil](https://anvil.works) and three.js.
 - **Daily Gauntlet** (2026-12-18, Journey card): one battle a day (UTC), the same land and territory for every player
   and open whatever your progress (never a boss). The first clear of the day pays 40 sprouts plus 10 per streak day
   (up to +70); replays only improve today's best. A 14-day calendar shows your streak.
-- **Boss fights 2.0** (2026-12-18): in boss battles the ducks, leans and blocks are the boss's attacks (it rears back
-  and throws a glowing log, bomb or blow that arcs in from its height), and at 66% and 33% health it cracks, loses
-  toppings in a burst and darkens.
+- **The boss round** (2027-01-02): every battle has three rounds with a bell and a word from the corner (Pickles and Sir Broccolot
+  sit beside the path). Each of the ten bosses is a sculpted character with his own body, voice and lines: he enters as a giant,
+  ends every round with a three-part attack you can learn to read (a white ring closes when it is time to dodge), then stands right in
+  front of you with gold rings on his weak spots. Dodge the whole attack and your punches count double; miss one and he guards, but
+  the next time he opens by himself. At zero you get a five-second finish, then the knock-out. The fourth territory of a land has a
+  champion (a three-metre snack) who does this once.
+- **Snacks with habits**: all 28 kinds are sculpted with faces, arms and legs; they march, roll, hop, spin, weave or flutter down the
+  path and leap at you, and fly off when hit (into the boss, if there is one). New kinds come one at a time. One golden snack a battle.
+- **Chef's orders, Snackdex, belts**: three orders per territory (combo, perfect timing, clean hooks, flawless dodging...), counted live and
+  paid once; every kind of snack has a card in the Satchel with medals at 10, 50 and 150; stars, orders and medals together
+  earn one of ten belts (Journey). Rules: `server_code/goals.py`.
+- **PERFECT** hits on the beat, music that builds with your combo, a boss theme, crunches that fit the food, recorded voices
+  (`tools/voice_boss.py`), a vegetable crowd and the land's colour that come back while you win.
 - **Hit feedback** (2026-12-18): crumbs fly on in the punch's direction (further for harder punches); combo milestones
   (10, 25, 50, 100, then every 50) give a golden flash, a quick camera punch-in and a moment of slow-motion crumbs
   (only the effects slow; the music and judging don't).

@@ -30,9 +30,9 @@ MOVES: dict = {
 }
 
 INTENSITY: dict = {  # chart density, snack speed (lead seconds), punch speed needed, MET for the calorie estimate
-    "gentle": {"name": "Gentle", "density": .55, "lead": 2.3, "speed": 1.0, "met": 5.0, "boss_hp": .6},
-    "steady": {"name": "Steady", "density": .8, "lead": 1.9, "speed": 1.35, "met": 7.0, "boss_hp": .7},
-    "beast": {"name": "Beast", "density": 1.0, "lead": 1.55, "speed": 1.7, "met": 9.0, "boss_hp": .8},
+    "gentle": {"name": "Gentle", "density": .55, "lead": 2.3, "speed": 1.0, "met": 5.0, "boss_hp": .52},
+    "steady": {"name": "Steady", "density": .8, "lead": 1.9, "speed": 1.35, "met": 7.0, "boss_hp": .6},
+    "beast": {"name": "Beast", "density": 1.0, "lead": 1.55, "speed": 1.7, "met": 9.0, "boss_hp": .74},
 }
 
 # ------------------------------------------------------------------------------------------- collectibles
@@ -216,7 +216,7 @@ LANDS: list = [
      ]},
     {"key": "sugar", "name": "Sugarspire Peaks", "element": "Air", "emoji": "🍩", "bpm": 122,
      "blurb": "Floating peaks of spun sugar. Block the sprinkle cannons, hammer down hard.",
-     "sky": ["#f7c6dc", "#dbeaff"], "ground": "#f2dfe9", "path": "#fff3e0", "accent": "#ef6fa8", "fog": "#f6e6f0",
+     "sky": ["#f7c6dc", "#dbeaff"], "ground": "#e6a9c8", "path": "#fff3e0", "accent": "#ef6fa8", "fog": "#f6e6f0",
      "props": "sugar", "moves": ["jab", "hook", "uppercut", "hammer", "duck", "lean", "block"], "emphasis": ["block", "hammer"],
      "enemies": ["donut", "churro", "cotton"],
      "boss": {"name": "Duchess Donutella", "model": "donut", "blurb": "Glazed, sprinkled and absolutely furious."},

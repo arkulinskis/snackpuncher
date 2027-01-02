@@ -238,8 +238,9 @@
     var allowed = (isTraining ? ['jab', 'duck', 'lean', 'uppercut', 'hook', 'hammer', 'lunge', 'block'] : land.moves).filter(function (m) {
       return !(mode !== 'stand' && (m === 'duck' || m === 'lunge'));
     });
-    var enemies = land.enemies;
-    function enemy() { return enemies[Math.floor(rnd() * enemies.length)]; }
+    var walk = info.daily && TERR[land.key + '-' + n] ? TERR[land.key + '-' + n].t : info.t;   // who walks here (goals.ladder on the server)
+    var enemies = walk.enemies || land.enemies, fresh = info.daily || info.training || info.weekly ? null : walk['new'] || null;
+    function enemy() { if (fresh && rnd() < 0.34) return fresh; return enemies[Math.floor(rnd() * enemies.length)]; }
     var lastHand = 'R';
     function hand(m) {
       if (m === 'lunge' || m === 'hook' || BODY[m]) { lastHand = rnd() < 0.5 ? 'L' : 'R'; return lastHand; }
@@ -271,13 +272,28 @@
       return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: inten.lead + 0.2, boss: false, mode: mode, secs: beats * spb };
     }
 
+    /* Three rounds with a breather between them. A boss ends every round with his attack (three body moves you can learn to read:
+       SP.SIGNATURE) and then stands open for twelve beats: gold rings on his body, which are ordinary punches for the judging. The
+       fourth territory of a land has a champion who does that once, at the end. Nothing else comes while that happens. */
+    var acts = [], shut = [], span = beats - 3 - intro, champ = n === 4 && !info.weekly && !boss;
+    var straight = allowed.filter(function (m) { return m === 'jab' || m === 'hook' || m === 'uppercut' || m === 'hammer'; });
+    for (var rd = 0; rd < 3; rd++) {
+      var endR = rd === 2 ? beats - 3 : intro + Math.round(span * (rd + 1) / 3 / 4) * 4;
+      if (rd < 2) { shut.push([endR - 1, endR + 5]); acts.push({ b: endR, act: 'break', n: rd + 1 }, { b: endR + 3, act: 'round', n: rd + 2 }); }
+      if (!boss && !(champ && rd === 2)) continue;
+      var sg = endR - 24, sig = champ ? ['lean:L', 'duck', 'lean:R'] : SP.SIGNATURE[land.key], stp = settings.intensity === 'gentle' ? 2 : settings.intensity === 'beast' ? 1 : 1.5;
+      shut.push([sg - 5, endR + 1]); acts.push({ b: sg - 5, act: 'ready', k: rd }, { b: sg + 7.5, act: 'open', k: rd }, { b: sg + 22, act: 'close', k: rd });
+      sig.forEach(function (s, x) { var mv = s.split(':'), m = mv[0] === 'duck' && mode !== 'stand' ? 'lean' : mv[0]; events.push({ b: sg + x * 3, move: m, hand: mv[1] || (m === 'lean' ? (x % 2 ? 'L' : 'R') : 'A'), sig: rd }); });
+      for (var ob = sg + 9.5, oi = 0; ob <= sg + 21; ob += stp, oi++) events.push({ b: ob, move: oi % 4 < 2 ? 'jab' : straight[oi % straight.length], hand: oi % 2 ? 'R' : 'L', open: rd });
+    }
+    function closed(b) { return shut.some(function (w) { return b >= w[0] && b < w[1]; }); }
     var load = {}; c.muscles.forEach(function (m) { load[m[0]] = 0; });
     var last = null, run = 0, lastB = -9, lastBody = -9;
     var base = { jab: 1.3, hook: 1.1, uppercut: 1.1, hammer: 1, lunge: 0.85, duck: 1.2, lean: 1.2, block: 0.8 };
     for (var bt = intro; bt < beats - 3; bt += 1) {
       Object.keys(load).forEach(function (m) { load[m] *= 0.9; });
       var ph = bt / beats;
-      if ((bt - intro) % 32 >= 29) continue;                       // a breather every 32 beats
+      if ((bt - intro) % 32 >= 29 || closed(bt)) continue;          // a breather every 32 beats, and between rounds
       var dens = ph < 0.12 ? 0.5 : ph > 0.9 ? 0.45 : density;
       if (boss && ph > 0.4 && ph < 0.85) dens = Math.min(1, dens + 0.1);
       if (rnd() > dens) continue;
@@ -301,13 +317,21 @@
       var e = push(bt, pick);
       lastB = bt;
       if (BODY[pick]) { lastBody = bt; bt += 1; continue; }
+      // rounds two and three: now and then a real combination (one, two, round the side)
+      if (ph > 0.36 && ph < 0.88 && pick === 'jab' && e.hand !== 'A' && rnd() < inten.density * 0.16 && !closed(bt + 2)) {
+        var o2 = e.hand === 'L' ? 'R' : 'L'; events.push({ b: bt + 0.5, move: 'jab', hand: o2, enemy: e.enemy });
+        events.push({ b: bt + 1.5, move: straight[Math.floor(rnd() * straight.length)], hand: e.hand, enemy: enemy() }); bt += 2; lastB = bt; continue;
+      }
       // a quick 1-2 with the other hand at the peak
       if ((pick === 'jab' || pick === 'uppercut' || pick === 'hook') && ph > 0.2 && ph < 0.85 && rnd() < inten.density * 0.35) {
         var other = e.hand === 'L' ? 'R' : 'L';
         events.push({ b: bt + 0.5, move: pick, hand: other, enemy: enemy() });
       }
     }
-    return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events, lead: leadS, boss: boss, mode: mode, pace: pace, secs: beats * spb };
+    var mid = events.filter(function (x) { return x.enemy && !BODY[x.move] && x.b > beats * 0.35 && x.b < beats * 0.75; });
+    if (mid.length) mid[Math.floor(rnd() * mid.length)].gold = true;   // one golden snack a battle
+    function early(a, b2) { return a.b - b2.b; }
+    return { bpm: bpm, spb: spb, beats: beats, intro: intro, events: events.sort(early), acts: acts.sort(early), champ: champ, fresh: fresh, lead: leadS, boss: boss, mode: mode, pace: pace, secs: beats * spb };
   };
 
   /* ------------------------------------------------------------------ three.js on demand */
@@ -326,10 +350,13 @@
   };
 
   /* The game's film look: ACES, then a little of the colour it washes out back (the storybook palette stays bright). */
+  /* Exposure and colour strength in one number, because the tone curve only gets one: exposure + 10 x strength in hundredths. Plain
+     exposures (under 10) keep the usual 1.22. A land under grease is paler; its colour comes back as you win (sp-play.js life()). */
+  SP.exposure = function (e, strength) { return e + 10 * Math.round(strength * 100); };
   SP.tone = function (T, renderer) {
     if (!SP.toneReady) {
       T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
-        'vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color ); float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); return clamp( mix( vec3( l ), c, 1.22 ), 0.0, 1.0 ); }');
+        'vec3 CustomToneMapping( vec3 color ) { float k = floor( toneMappingExposure / 10.0 ), e = toneMappingExposure - k * 10.0; vec3 c = ACESFilmicToneMapping( color * ( e / toneMappingExposure ) ); float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); return clamp( mix( vec3( l ), c, k < 0.5 ? 1.22 : k / 100.0 ), 0.0, 1.0 ); }');
       SP.toneReady = true;
     }
     renderer.toneMapping = T.CustomToneMapping;
@@ -643,7 +670,9 @@
       add(g, G.cone(0.33, 0.18, 12), '#d23a2a', [0, 0.39, 0]);
       return g;
     }
-    return Object.assign(kit, { T: T, G: G, mat: mat, add: add, food: food, boss: boss, marker: marker, glove: glove, cage: cage, eyes: eyes, HAND: HAND });
+    Object.assign(kit, { T: T, G: G, mat: mat, add: add, food: food, boss: boss, marker: marker, glove: glove, cage: cage, eyes: eyes, HAND: HAND });
+    if (SP.Snacks) { kit.food = SP.Snacks(T, kit); kit.glove = SP.GloveModel(T, kit); kit.marker = SP.MarkerModel(T, kit); kit.cage = SP.CageModel(T, kit); }   // the sculpted models (sp-models.js, 2027-01-02)
+    return kit;
   };
 
   /* ------------------------------------------------------------------ the land around you */
@@ -702,11 +731,15 @@
   function wetMaterial(T, color, look, U) {
     var m = new T.MeshStandardMaterial({ color: color, roughness: 0.32, metalness: 0.05 });
     m.onBeforeCompile = function (sh) {
-      sh.uniforms.tReflect = U.tReflect; sh.uniforms.reflMatrix = U.reflMatrix; sh.uniforms.reflAmt = U.reflAmt; sh.uniforms.reflTime = U.time;
+      sh.uniforms.tReflect = U.tReflect; sh.uniforms.reflMatrix = U.reflMatrix; sh.uniforms.reflAmt = U.reflAmt; sh.uniforms.reflTime = U.time; sh.uniforms.cobble = U.cobble;
       sh.vertexShader = 'uniform mat4 reflMatrix;\nvarying vec4 vReflUv;\nvarying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vReflUv = reflMatrix * vec4(transformed, 1.0);\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'uniform sampler2D tReflect;\nuniform float reflAmt, reflTime;\nvarying vec4 vReflUv;\nvarying vec3 vWP;\n' + NOISE +
-        sh.fragmentShader.replace('#include <opaque_fragment>',
+      sh.fragmentShader = 'uniform sampler2D tReflect;\nuniform float reflAmt, reflTime, cobble;\nvarying vec4 vReflUv;\nvarying vec3 vWP;\n' + NOISE +
+        sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' +   // cobblestones: rounded stones, each its own shade, dark in the joints
+          '  if (cobble > 0.5) { vec2 cq = vWP.xz * vec2(3.4, 2.7), cf = floor(cq); float d1 = 9.0, d2 = 9.0, sh1 = 0.0;\n' +
+          '    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = cf + vec2(float(i), float(j)); vec2 o = vec2(spH(g), spH(g + 7.3)) * 0.62 + 0.19; float d = length(g + o - cq); if (d < d1) { d2 = d1; d1 = d; sh1 = spH(g + 3.1); } else if (d < d2) d2 = d; }\n' +
+          '    float ed = smoothstep(0.03, 0.2, d2 - d1); diffuseColor.rgb *= mix(0.5, 1.0, ed) * (0.84 + 0.3 * sh1); }')
+        .replace('#include <opaque_fragment>',
           '  float pud = smoothstep(0.42, 0.62, spF(vWP.xz * 0.5));\n' +
           '  vec2 rip = vec2(sin(vWP.z * 9.0 + reflTime * 2.1), cos(vWP.x * 11.0 + reflTime * 1.7)) * 0.0035 * (1.0 - 0.6 * pud);\n' +
           '  vec4 ru = vReflUv; ru.xy += rip * ru.w;\n' +
@@ -716,6 +749,14 @@
           '  #include <opaque_fragment>');
     };
     m.customProgramCacheKey = function () { return 'sp-wet'; };
+    return m;
+  }
+  function groundMaterial(T, color, U) {   // patches of lighter and darker earth, so a field is not one flat colour
+    var m = new T.MeshStandardMaterial({ color: color, roughness: 0.95 });
+    m.onBeforeCompile = function (s) {
+      s.vertexShader = 'varying vec3 vWP;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      s.fragmentShader = 'varying vec3 vWP;\n' + NOISE + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  { float a = spF(vWP.xz * 0.22), b = spN(vWP.xz * 3.1); diffuseColor.rgb *= 0.7 + 0.5 * a + 0.16 * b; diffuseColor.r *= 1.0 + 0.16 * (a - 0.5); }');
+    };
     return m;
   }
   // a soft round dot for the drifting particles (squares before)
@@ -735,9 +776,10 @@
     opts = opts || {};
     var tier = opts.tier || 'med';
     var look = SP.LOOK[land.props] || SP.LOOK.meadow;
+    look = Object.assign({}, look, { rays: look.rays * 0.45, mistAmt: look.mistAmt * 0.35, glow: look.glow * 0.75 });   // clear air (2027-01-02: no haze over the fight)
     var G = kit.G, group = new T.Group(), rnd = SP.rng(SP.hash(land.key + '#world'));
     var sunDir = new T.Vector3(look.sun[0], look.sun[1], look.sun[2]).normalize();
-    var U = { time: { value: 0 }, tReflect: { value: null }, reflMatrix: { value: new T.Matrix4() }, reflAmt: { value: 0 } };
+    var U = { time: { value: 0 }, tReflect: { value: null }, reflMatrix: { value: new T.Matrix4() }, reflAmt: { value: 0 }, cobble: { value: 1 } };
     function skyMaterial() {
       return new T.ShaderMaterial({ vertexShader: SKY_V, fragmentShader: SKY_F, side: T.BackSide, depthWrite: false, fog: false,
         uniforms: { top: { value: new T.Color(land.sky[0]) }, hor: { value: new T.Color(land.sky[1]) }, low: { value: new T.Color(land.fog) },
@@ -758,7 +800,7 @@
         pm.dispose(); envScene.children[0].geometry.dispose(); envScene.children[0].material.dispose();
       } catch (e) { console.error('Sky reflections are off:', e); env = null; }
     }
-    var ground = new T.Mesh(new T.CircleGeometry(150, 48), new T.MeshStandardMaterial({ color: land.ground, roughness: 0.95 }));
+    var ground = new T.Mesh(new T.CircleGeometry(150, 48), groundMaterial(T, land.ground, U));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
     var path = new T.Mesh(new T.PlaneGeometry(2.6, 70), wetMaterial(T, land.path, look, U));
     path.rotation.x = -Math.PI / 2; path.position.set(0, 0.006, -34); path.receiveShadow = true; group.add(path);
@@ -821,6 +863,7 @@
       brazier: [[G.cyl(0.25, 0.12, 0.8, 8), '#5a4632', 0.4], [G.cone(0.25, 0.6, 6), '#ffcc33', 1.05, { emissive: '#ff9900', emissiveIntensity: 3 }]],
       reed: [[G.cyl(0.03, 0.03, 1.3, 4), '#6f7a3a', 0.65], [G.cap(0.06, 0.18), '#5a3a22', 1.35]]
     };
+    if (SP.softProps) P = SP.softProps(T, P);   // rounded trees, clouds and hills (sp-models.js)
     var propShadows = tier === 'high';
     function scatter(kind, count, rmin, rmax, smin, smax, sector) {
       var parts = P[kind]; if (!parts) return;
@@ -942,7 +985,7 @@
       },
       dispose: function () {
         if (env) env.dispose();   // (geometries are shared with the kit's cache, so they stay)
-        [sky, path].concat(mists).forEach(function (o) { o.material.dispose(); });
+        [sky, path, ground].concat(mists).forEach(function (o) { o.material.dispose(); });
       }
     };
   };
@@ -1032,40 +1075,76 @@
       fl.type = 'lowpass'; fl.frequency.setValueAtTime(f * 6, t); fl.frequency.exponentialRampToValueAtTime(f * 1.2, t + 0.35);
       env(g, t, 0.004, 0.42, peak); o.connect(fl); fl.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.5);
     }
-    // music: kick/snare/hat + bass + a lute melody in the land's mode
-    A.startMusic = function (bpm, landKey, t0, beats) {
-      A.stopMusic();
+    /* The battle music, made on the beat of the snacks. Layers come in with A.level (0 calm .. 3 on fire, set from your combo): drums and
+       bass first, then sixteenth hats and an arpeggio, then a lead and wide chords. A boss gets his own: minor, toms, low brass. */
+    A.level = 0;
+    function brass(f, t, d, peak) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(f * 2, t); fl.frequency.linearRampToValueAtTime(f * 7, t + 0.06); fl.frequency.exponentialRampToValueAtTime(f * 2.2, t + d);
+      env(g, t, 0.02, d, peak); fl.connect(g); g.connect(musicBus); if (A._verb) g.connect(A._verb);
+      [-6, 6].forEach(function (c) { var o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(fl); o.start(t); o.stop(t + d + 0.1); });
+    }
+    function pad(f, t, d, peak) { var g = ctx.createGain(), fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1100; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + d * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + d); fl.connect(g); g.connect(musicBus);
+      [-8, 7].forEach(function (c) { var o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(fl); o.start(t); o.stop(t + d + 0.05); }); }
+    A.startMusic = function (bpm, landKey, t0, beats, boss) {
+      A.stopMusic(); A.level = 0;
       if (!ctx) return;
-      var spb = 60 / bpm, mode = LAND_MUSIC[landKey] || LAND_MUSIC.meadow, sc = SCALES[mode[0]], root = mode[1];
-      var r = SP.rng(SP.hash(landKey + bpm)), melody = [];
-      for (var i = 0; i < 16; i++) melody.push(r() < 0.72 ? sc[Math.floor(r() * sc.length)] + (r() < 0.25 ? 12 : 0) : null);
-      var prog = [0, 0, sc[3] || 7, sc[1] || 2];
-      var next = 0;   // next 8th-note step to schedule
+      if (!A._verb) {   // a small room, made from noise
+        var len = ctx.sampleRate * 1.3 | 0, ir = ctx.createBuffer(2, len, ctx.sampleRate); for (var ch = 0; ch < 2; ch++) { var dd = ir.getChannelData(ch); for (var q = 0; q < len; q++) dd[q] = (Math.random() * 2 - 1) * Math.pow(1 - q / len, 3); }
+        A._verb = ctx.createConvolver(); A._verb.buffer = ir; var vg = ctx.createGain(); vg.gain.value = 0.22; A._verb.connect(vg); vg.connect(musicBus);
+      }
+      var spb = 60 / bpm, mode = LAND_MUSIC[landKey] || LAND_MUSIC.meadow, sc = boss ? SCALES[mode[0] === 'phryg' ? 'phryg' : 'minor'] : SCALES[mode[0]], root = mode[1] - (boss ? 2 : 0);
+      var r = SP.rng(SP.hash(landKey + bpm + (boss ? 'b' : ''))), hook = [], lead = [], i;
+      function deg(n) { return sc[((n % sc.length) + sc.length) % sc.length] + 12 * Math.floor(n / sc.length); }
+      for (i = 0; i < 8; i++) hook.push(r() < 0.78 ? Math.floor(r() * 6) : null); if (hook[0] == null) hook[0] = 0;
+      for (i = 0; i < 16; i++) lead.push(i % 2 === 0 && r() < 0.62 ? Math.floor(r() * 7) + 2 : null); lead[0] = 4;
+      var prog = boss ? [0, 0, 1, -1] : [0, 3, 1, 2], next = 0;   // next 16th step to schedule
       timer = setInterval(function () {
-        var horizon = ctx.currentTime + 0.15;
+        var horizon = ctx.currentTime + 0.18;
         while (true) {
-          var t = t0 + next * spb / 2;
+          var t = t0 + next * spb / 4;
           if (t > horizon) break;
-          if (next / 2 > beats + 4) { A.stopMusic(); return; }
+          if (next / 4 > beats + 4) { A.stopMusic(); return; }
           if (t >= ctx.currentTime - 0.02) {
-            var beat = Math.floor(next / 2), half = next % 2, bar = Math.floor(beat / 4), inBar = beat % 4;
-            var chord = prog[bar % 4];
-            if (!half && (inBar === 0 || inBar === 2)) tone(musicBus, 'sine', 140, t, 0.002, 0.28, 0.9, 42);
-            if (!half && (inBar === 1 || inBar === 3)) { noise(musicBus, t, 0.16, 0.35, 'bandpass', 1800); tone(musicBus, 'triangle', 190, t, 0.002, 0.08, 0.18, 120); }
-            noise(musicBus, t, half ? 0.03 : 0.05, half ? 0.07 : 0.11);
-            if (!half) tone(musicBus, 'triangle', hz(root - 12 + chord), t, 0.01, spb * 0.8, 0.28);
-            var m = melody[(next) % 16];
-            if (m != null && beat >= 4) pluck(hz(root + 12 + chord + m), t, 0.16);
+            var st = next % 16, beat = Math.floor(next / 4), q4 = next % 4, bar = Math.floor(next / 16), lv = A.level, ch0 = prog[bar % 4], fill = bar % 8 === 7 && st >= 8;
+            if (q4 === 0 || (lv >= 2 && st === 10) || (boss && st === 7)) tone(musicBus, 'sine', 150, t, 0.002, 0.24, q4 === 0 ? 0.95 : 0.55, 40);
+            if (st === 4 || st === 12) { noise(musicBus, t, 0.17, 0.4, 'bandpass', 1900); tone(musicBus, 'triangle', 200, t, 0.002, 0.09, 0.2, 115); if (lv >= 1) noise(musicBus, t + 0.012, 0.09, 0.24, 'bandpass', 1100); }
+            if (fill && lv >= 1) noise(musicBus, t, 0.06, 0.1 + (st - 8) * 0.025, 'bandpass', 1700);
+            if (boss && (st === 3 || st === 6 || st === 11 || st === 14)) tone(musicBus, 'sine', st < 8 ? 120 : 92, t, 0.003, 0.2, 0.42, 58);
+            if (q4 === 2 || q4 === 0) noise(musicBus, t, q4 === 2 ? 0.06 : 0.03, q4 === 2 ? 0.13 : 0.07); else if (lv >= 1) noise(musicBus, t, 0.022, 0.05, 'highpass', 8000);
+            if (next % 128 === 0 && beat > 0) noise(musicBus, t, 1.1, 0.16, 'highpass', 4800);
+            if (q4 === 0 || q4 === 3 && lv >= 1 || q4 === 2) { var bn = hz(root - 24 + deg(ch0) + (st === 14 ? 7 : 0)), o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = boss ? 'sawtooth' : 'square'; o.frequency.value = bn; fl.type = 'lowpass'; fl.Q.value = 5; fl.frequency.setValueAtTime(bn * (4 + lv * 2), t); fl.frequency.exponentialRampToValueAtTime(bn * 1.6, t + spb * 0.22); env(g, t, 0.004, spb * (q4 === 0 ? 0.3 : 0.18), 0.3); o.connect(fl); fl.connect(g); g.connect(musicBus); o.start(t); o.stop(t + spb * 0.5); }
+            if (next % 2 === 0 && beat >= 4) { var m = hook[(next / 2) % 8]; if (m != null) pluck(hz(root + 12 + deg(m + ch0)), t, 0.15); }
+            if (lv >= 1 && beat >= 8) { var ar = deg([0, 2, 4, 2][q4] + ch0); tone(musicBus, 'triangle', hz(root + 24 + ar), t, 0.003, 0.09, 0.05); }
+            if (lv >= 2 && lead[(bar % 2) * 8 + (next >> 1) % 8] != null && next % 2 === 0) { var ln = lead[(bar % 2) * 8 + (next >> 1) % 8]; tone(musicBus, 'square', hz(root + 12 + deg(ln + ch0)), t, 0.01, spb * 0.42, 0.055); tone(A._verb, 'sawtooth', hz(root + 12 + deg(ln + ch0)), t, 0.01, spb * 0.42, 0.09); }
+            if (st === 0) { [0, 2, 4].forEach(function (n) { pad(hz(root + deg(n + ch0)), t, spb * 4, 0.018 + lv * 0.008); }); if (boss) brass(hz(root - 12 + deg(ch0)), t, spb * 1.4, 0.16); }
+            if (boss && lv >= 1 && (st === 6 || st === 8)) brass(hz(root + deg(ch0 + 2)), t, spb * 0.4, 0.09);
           }
           next++;
         }
       }, 25);
     };
     A.stopMusic = function () { if (timer) { clearInterval(timer); timer = null; } };
-    A.hit = function (power, weak) {
-      if (!ctx) return; var t = ctx.currentTime;
-      noise(sfxBus, t, 0.12, 0.5 + 0.4 * power, 'lowpass', weak ? 900 : 2200);
-      tone(sfxBus, 'square', weak ? 220 : 330 + power * 200, t, 0.002, 0.09, 0.12, weak ? 140 : 160);
+    /* A punch: the thud of the glove, then what it landed on (crunch: 'crisp', 'wet', 'slosh', 'tin', 'soft'), a ping when it was on the beat. */
+    A.hit = function (power, weak, crunch, perfect) {
+      if (!ctx) return; var t = ctx.currentTime, p = weak ? 0.25 : 0.4 + 0.6 * power;
+      tone(sfxBus, 'sine', 170, t, 0.002, 0.13 + p * 0.06, 0.55 + 0.4 * p, 48); noise(sfxBus, t, 0.07, 0.34 + 0.4 * p, 'lowpass', weak ? 800 : 1500);
+      if (crunch === 'crisp') for (var i = 0; i < 4; i++) noise(sfxBus, t + 0.008 + i * 0.017 * (0.7 + Math.random() * 0.6), 0.022, (0.42 - i * 0.07) * p, 'bandpass', 2600 + Math.random() * 2600);
+      else if (crunch === 'wet' || crunch === 'slosh') { tone(sfxBus, 'sine', 420 + Math.random() * 120, t + 0.01, 0.004, 0.13, 0.28 * p, 95); noise(sfxBus, t + 0.015, crunch === 'slosh' ? 0.22 : 0.1, 0.3 * p, 'bandpass', crunch === 'slosh' ? 950 : 620); }
+      else if (crunch === 'tin') [1, 2.76, 5.4].forEach(function (k, i) { tone(sfxBus, 'triangle', 540 * k, t, 0.001, 0.3 - i * 0.07, 0.15 * p / (i + 1)); });
+      else if (crunch === 'soft') noise(sfxBus, t, 0.16, 0.24 * p, 'lowpass', 500);
+      if (perfect) { tone(sfxBus, 'sine', 1318, t + 0.01, 0.003, 0.22, 0.13); tone(sfxBus, 'sine', 1976, t + 0.05, 0.003, 0.26, 0.1); }
+    };
+    A.bell = function (n) { if (!ctx) return; for (var i = 0; i < (n || 1); i++) [1, 2.01, 2.99, 4.21].forEach(function (k, j) { tone(sfxBus, 'sine', 830 * k, ctx.currentTime + i * 0.24, 0.002, 1.1 - j * 0.2, 0.26 / (j + 1)); }); };
+    A.honk = function () { if (!ctx) return; var t = ctx.currentTime; [0, 0.2].forEach(function (d) { tone(sfxBus, 'sawtooth', 330, t + d, 0.01, 0.14, 0.18, 250); }); };
+    A.cheer = function (k) { if (!ctx) return; var t = ctx.currentTime; for (var i = 0; i < 7; i++) noise(sfxBus, t + i * 0.05, 0.5 + Math.random() * 0.5, 0.06 * (k || 1), 'bandpass', 700 + Math.random() * 1500); for (var j = 0; j < 5; j++) tone(sfxBus, 'triangle', 380 + Math.random() * 320, t + Math.random() * 0.25, 0.06, 0.35, 0.035 * (k || 1), 700 + Math.random() * 300); };
+    A.decode = function (buf) { return ctx ? ctx.decodeAudioData(buf) : Promise.reject(new Error('no audio')); };
+    /* A spoken line: a piece of a decoded file; the music steps back while it plays. Returns its length in seconds. */
+    A.voice = function (buffer, from, secs, vol) {
+      if (!ctx || ctx.state !== 'running') return 0;
+      if (A._vo) { try { A._vo.stop(); } catch (e) {} }
+      var s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime, m = (A._mv == null ? 0.7 : A._mv) * 0.55; s.buffer = buffer; g.gain.value = vol || 1; s.connect(g); g.connect(sfxBus); s.start(t, from, secs); A._vo = s;
+      musicBus.gain.cancelScheduledValues(t); musicBus.gain.setTargetAtTime(m * 0.45, t, 0.05); musicBus.gain.setTargetAtTime(m, t + secs, 0.2);
+      return secs;
     };
     A.squish = function () { if (!ctx) return; var t = ctx.currentTime; tone(sfxBus, 'sine', 600, t, 0.005, 0.18, 0.25, 90); };
     A.miss = function () { if (!ctx) return; var t = ctx.currentTime; tone(sfxBus, 'sawtooth', 160, t, 0.01, 0.25, 0.12, 70); };

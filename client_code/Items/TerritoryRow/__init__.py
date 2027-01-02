@@ -6,7 +6,7 @@ from ... import router, sp, state
 
 class TerritoryRow(TerritoryRowTemplate):
     """Journey: one of a land's five territories (fight / replay / locked).
-    item = {t: territory, land, unlocked, stars, current, bounty, villager: {emoji, name} or None, saved, loot, best}."""
+    item = {t: territory, land, unlocked, stars, current, bounty, villager: {emoji, name} or None, saved, loot, best, orders: indexes of the filled ones}."""
 
     def __init__(self, **properties):
         super().__init__(**properties)
@@ -29,6 +29,10 @@ class TerritoryRow(TerritoryRowTemplate):
         self.loot_panel.items = i["loot"]
         self.best.visible = bool(i["best"])
         self.best.text = "Best " + sp.number(i["best"]) if i["best"] else ""
+        rows, done = t.get("orders") or [], i["orders"]
+        self.orders.visible = bool(i["unlocked"] and rows)
+        left = [o["text"] for n, o in enumerate(rows) if n not in done]
+        self.orders.text = "Orders %d/%d%s" % (len(rows) - len(left), len(rows), ": " + " · ".join(left) if left else ", all filled")
         self.fight.visible = bool(i["unlocked"])
         self.locked.visible = not i["unlocked"]
         state.set_attr(self.fight, "href", router.href("play", t["id"]))
